@@ -14,5 +14,6 @@ _*
 *.xlsx
 *.out
 *.xml
+*.formatted.lark
 coverage.*
 node_modules/
