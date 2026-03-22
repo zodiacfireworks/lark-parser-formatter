@@ -99,8 +99,11 @@ class LarkFormatterVisitor(Interpreter):
         self.write(name)
 
         # Calculate padding to colon
-        padding = max(1, self.colon_col - len(name))
-        self.write(" " * padding + ": ")
+        if self.config.align_colons == "hanging":
+            self.write(": ")
+        else:
+            padding = max(1, self.colon_col - len(name))
+            self.write(" " * padding + ": ")
 
         # Traverse rule definition body right after the colon
         found_colon = False
