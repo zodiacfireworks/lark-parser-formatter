@@ -54,6 +54,7 @@ lark-format = "lark_parser_formatter.cli:main"
 dev = [
   "ruff>=0.3.0",
   "pytest>=8.0.0",
+  "pytest-cov>=5.0.0",
   "pyright>=1.1.0",
   "pre-commit>=3.5.0",
   "ty"
@@ -83,3 +84,6 @@ source-include = [
 [tool.lark.format]
 align_colons = "trailing"
 indent_width = 4
+
+[tool.pytest.ini_options]
+addopts = "--cov=lark_parser_formatter --cov-report=term-missing"
