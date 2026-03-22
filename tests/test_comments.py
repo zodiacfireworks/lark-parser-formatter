@@ -21,15 +21,11 @@ def test_comment_stash_logic():
 
     assert len(stash.comments) == 3
 
-    # Extract comments before line 2
+    # Extract comments before or on line 2
     before_2 = stash.get_comments_before_line(2)
-    assert len(before_2) == 1
+    assert len(before_2) == 2
     assert before_2[0].text == "// Leading comment"
-
-    # Extract inline for line 2
-    inline_2 = stash.get_inline_comment(2)
-    assert inline_2 is not None
-    assert inline_2.text == "// Inline comment"
+    assert before_2[1].text == "// Inline comment"
 
     # Only 1 comment left
     assert len(stash.comments) == 1
