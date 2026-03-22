@@ -163,6 +163,31 @@ class LarkFormatterVisitor(Interpreter):
                 self.write(child.value)
             first = False
 
+    def multi_import(self, tree: Tree) -> None:
+        self.write("%import ")
+        for child in tree.children[1:]:
+            if child is None:
+                continue
+            if isinstance(child, Tree):
+                self.visit(child)
+                if child.data == "import_path":
+                    self.write(" ")
+            elif isinstance(child, Token):
+                self.write(child.value)
+        self.write("\n\n")
+
+    def name_list(self, tree: Tree) -> None:
+        for child in tree.children:
+            if child is None:
+                continue
+            if isinstance(child, Token):
+                if child.value == ",":
+                    self.write(", ")
+                else:
+                    self.write(child.value)
+            elif isinstance(child, Tree):
+                self.visit(child)
+
     # Fallback visitor for other tree types (literal, literal_range, etc.)
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":
