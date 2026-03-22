@@ -1,0 +1,13 @@
+.*
+!.gitignore
+!.wakatime-project
+!.python-version
+*.egg*
+*.env
+*.pid
+*.py[cod]
+*.sqlite3
+*.xlsx
+*.out
+*.xml
+coverage.*
