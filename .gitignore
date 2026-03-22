@@ -1,8 +1,11 @@
 .*
+_*
 !.gitignore
 !.wakatime-project
 !.python-version
 !.nvmrc
+!.markdownlint.json
+!.pre-commit-config.yaml
 *.egg*
 *.env
 *.pid
