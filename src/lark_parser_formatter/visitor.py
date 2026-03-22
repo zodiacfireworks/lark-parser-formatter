@@ -2,12 +2,13 @@
 CST Visitor for formatting Lark grammars.
 """
 
-from typing import Union, List
+from typing import List
 from lark import Tree, Token
 from lark.visitors import Interpreter
 
 from .alignment import AlignmentManager, FormatterConfig
 from .comments import CommentStash
+
 
 class LarkFormatterVisitor(Interpreter):
     def __init__(self, config: FormatterConfig, comments: CommentStash):
@@ -16,15 +17,15 @@ class LarkFormatterVisitor(Interpreter):
         self.alignment = AlignmentManager(config)
         self.output: List[str] = []
         self.current_indent = 0
-        
+
         # Determine rule names for colon alignment padding
         self.rule_names: List[str] = []
-        
+
     def format(self, tree: Tree) -> str:
         # Pre-pass to find all rule names for colon alignment group
         self._collect_rule_names(tree)
         self.colon_col = self.alignment.calculate_colon_column(self.rule_names)
-        
+
         self.visit(tree)
         return "".join(self.output)
 
@@ -40,10 +41,10 @@ class LarkFormatterVisitor(Interpreter):
                         if isinstance(first, Token):
                             self.rule_names.append(first.value)
                 self._collect_rule_names(child)
-                
+
     def write(self, text: str) -> None:
         self.output.append(text)
-        
+
     def write_indent(self) -> None:
         self.write(" " * self.current_indent)
 
@@ -51,11 +52,11 @@ class LarkFormatterVisitor(Interpreter):
         # Drain comments before this line
         for c in self.comments.get_comments_before_line(line):
             self.write(f"{c.text}\n")
-    
+
     def rule(self, tree: Tree) -> None:
         """Format a parser rule."""
         self._format_definition(tree)
-        
+
     def token(self, tree: Tree) -> None:
         """Format a terminal definition."""
         self._format_definition(tree)
@@ -64,9 +65,9 @@ class LarkFormatterVisitor(Interpreter):
         """Format %ignore directive."""
         if tree.meta.line:
             self.handle_comments(tree.meta.line)
-            
+
         self.write("%ignore ")
-        for child in tree.children[1:]: # Skip %ignore token itself
+        for child in tree.children[1:]:  # Skip %ignore token itself
             if isinstance(child, Tree):
                 self.visit(child)
             elif isinstance(child, Token):
@@ -87,20 +88,20 @@ class LarkFormatterVisitor(Interpreter):
                 line = first_child.line
             else:
                 name = ""
-                line = getattr(tree.meta, 'line', getattr(name_node.meta, 'line', 0))
+                line = getattr(tree.meta, "line", getattr(name_node.meta, "line", 0))
         else:
             name = ""
-            line = getattr(tree.meta, 'line', getattr(name_node.meta, 'line', 0))
-            
+            line = getattr(tree.meta, "line", getattr(name_node.meta, "line", 0))
+
         if line:
             self.handle_comments(line)
-            
+
         self.write(name)
-        
+
         # Calculate padding to colon
         padding = max(1, self.colon_col - len(name))
         self.write(" " * padding + ": ")
-        
+
         # Traverse rule definition body right after the colon
         found_colon = False
         for child in tree.children:
@@ -108,8 +109,8 @@ class LarkFormatterVisitor(Interpreter):
                 if isinstance(child, Token) and child.value == ":":
                     found_colon = True
                 continue
-            
-            self.current_indent = getattr(self.config, 'indent_width', 4)
+
+            self.current_indent = getattr(self.config, "indent_width", 4)
             if isinstance(child, Token):
                 if child.value == "|":
                     self.write("\n")
@@ -120,11 +121,10 @@ class LarkFormatterVisitor(Interpreter):
             elif isinstance(child, Tree):
                 self.visit(child)
             self.current_indent = 0
-                
+
         self.write("\n\n")
 
     def expansions(self, tree: Tree) -> None:
-        first = True
         for child in tree.children:
             if isinstance(child, Token) and child.value.strip() == "|":
                 self.write("\n")
@@ -132,12 +132,11 @@ class LarkFormatterVisitor(Interpreter):
                 self.write("| ")
             elif isinstance(child, Tree):
                 self.visit(child)
-            first = False
 
     def alias(self, tree: Tree) -> None:
         # Usually expr and maybe an alias name
         for child in tree.children:
-            if getattr(child, 'value', '') == '->':
+            if getattr(child, "value", "") == "->":
                 self.write(" -> ")
             elif isinstance(child, Tree):
                 self.visit(child)

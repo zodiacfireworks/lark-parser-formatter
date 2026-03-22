@@ -10,7 +10,7 @@ A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lar
 - **CST-First Strategy**: Uses Lark's Concrete Syntax Tree (`keep_all_tokens=True`) to re-emit grammars without losing structural punctuation (`|`, `:`, `()`).
 - **Comment Retention**: Identifies and heuristically re-attaches inline, trailing, and leading comments to grammar rules using lexer callbacks.
 - **Colon Alignment**: Automatically calculates and applies padding for rule colons (`:`) up to the maximum rule identifier length to keep expansions perfectly aligned.
-- **Syntactic Equivalence**: Formatted output is fully compatible with Lark. Parsing the formatted output yields the exact same logical AST as the original unformatted design. 
+- **Syntactic Equivalence**: Formatted output is fully compatible with Lark. Parsing the formatted output yields the exact same logical AST as the original unformatted design.
 - **Idempotency**: Formatting a file multiple times will cause no continuous drift in layout or newlines.
 
 ## 📦 Installation
@@ -26,6 +26,7 @@ uv pip install lark-parser-formatter
 The package exposes the `lark-format` command-line utility.
 
 ### 📝 Basic Formatting
+
 By default, the formatted result is printed to standard output:
 
 ```bash
@@ -33,6 +34,7 @@ lark-format path/to/grammar.lark
 ```
 
 ### ✏️ Modifying Files In-place
+
 To overwrite the file directly:
 
 ```bash
@@ -41,6 +43,7 @@ lark-format --inplace path/to/grammar.lark
 ```
 
 ### ✅ Checking for CI Pipelines
+
 Return an exit code of `1` if the file does not match the chosen formatting standard:
 
 ```bash
@@ -48,6 +51,7 @@ lark-format --check path/to/grammar.lark
 ```
 
 ### 🔍 Viewing Diffs
+
 View a unified diff of the required changes:
 
 ```bash
@@ -84,10 +88,13 @@ This project uses `uv` for dependency and environment management.
 
 1. Clone the repository
 2. Sync the dependencies:
+
    ```bash
    uv sync
    ```
+
 3. Run the test suite (validates semantic idempotency and structural equivalence):
+
    ```bash
    uv run pytest
    ```

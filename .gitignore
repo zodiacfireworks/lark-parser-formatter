@@ -2,6 +2,7 @@
 !.gitignore
 !.wakatime-project
 !.python-version
+!.nvmrc
 *.egg*
 *.env
 *.pid
@@ -11,3 +12,4 @@
 *.out
 *.xml
 coverage.*
+node_modules/

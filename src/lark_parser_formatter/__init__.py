@@ -1,7 +1,7 @@
 """
 Lark Parser Formatter.
 
-A code formatter for Lark grammar files, providing syntactical parity 
+A code formatter for Lark grammar files, providing syntactical parity
 with tools like Antlr4Formatter.
 """
 

@@ -8,12 +8,23 @@ import difflib
 from pathlib import Path
 from .api import format_text, FormatterConfig
 
+
 @click.command(context_settings={"help_option_names": ["-h", "--help"]})
-@click.argument("files", nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.argument(
+    "files", nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
 @click.option("-i", "--inplace", is_flag=True, help="Modify files directly.")
-@click.option("--check", is_flag=True, help="Return error code 1 if file needs changes (for CI).")
-@click.option("--diff", is_flag=True, help="Show a unified diff of the proposed changes.")
-@click.option("--config", type=click.Path(exists=True, dir_okay=False, path_type=Path), help="Path to config file.")
+@click.option(
+    "--check", is_flag=True, help="Return error code 1 if file needs changes (for CI)."
+)
+@click.option(
+    "--diff", is_flag=True, help="Show a unified diff of the proposed changes."
+)
+@click.option(
+    "--config",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Path to config file.",
+)
 def main(files, inplace, check, diff, config):
     """Format Lark grammar files."""
     if not files:
@@ -36,7 +47,7 @@ def main(files, inplace, check, diff, config):
 
         if original != formatted:
             has_diffs = True
-            
+
             if diff:
                 diff_output = difflib.unified_diff(
                     original.splitlines(keepends=True),
@@ -57,6 +68,7 @@ def main(files, inplace, check, diff, config):
 
     if check and has_diffs:
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
