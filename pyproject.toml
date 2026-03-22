@@ -43,7 +43,8 @@ classifiers = [
 requires-python = ">=3.10.0,<4.0.0"
 dependencies = [
   "lark>=1.1.0",
-  "click>=8.0.0"
+  "click>=8.0.0",
+  "tomli>=2.0.1; python_version < '3.11'"
 ]
 
 [project.scripts]
@@ -78,3 +79,7 @@ source-include = [
   "README.md",
   "CHANGELOG.md",
 ]
+
+[tool.lark.format]
+align_colons = "trailing"
+indent_width = 4

@@ -6,6 +6,12 @@ import sys
 import click
 import difflib
 from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib as toml
+else:
+    import tomli as toml  # type: ignore
+
 from .api import format_text, FormatterConfig
 
 
@@ -31,8 +37,34 @@ def main(files, inplace, check, diff, config):
         click.echo("No files provided.")
         sys.exit(0)
 
-    # Simplified config loading placeholder
-    formatter_config = FormatterConfig()
+    # Load configuration
+    config_dict = {}
+
+    if config:
+        config_path = Path(config)
+        if config_path.exists():
+            with config_path.open("rb") as f:
+                config_dict = toml.load(f)
+        else:
+            click.echo(f"Config file {config} not found.", err=True)
+            sys.exit(1)
+    else:
+        lark_toml = Path(".lark-formatter.toml")
+        pyproject_toml = Path("pyproject.toml")
+
+        if lark_toml.exists():
+            with lark_toml.open("rb") as f:
+                config_dict = toml.load(f)
+        elif pyproject_toml.exists():
+            with pyproject_toml.open("rb") as f:
+                pyproject_data = toml.load(f)
+                config_dict = (
+                    pyproject_data.get("tool", {}).get("lark", {}).get("format", {})
+                )
+
+    valid_keys = {"align_colons", "indent_width"}
+    filtered_config = {k: v for k, v in config_dict.items() if k in valid_keys}
+    formatter_config = FormatterConfig(**filtered_config)
 
     has_diffs = False
 
