@@ -1,9 +1,13 @@
-# 📖 lark-parser-formatter
+# Lark Parser Formatter
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+**Code formatter for Lark grammar files.**
 
-A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions (similar to tools like `Antlr4Formatter`).
+[![Community-Project][dynova-banner-community]][dynova-homepage]
+
+![PyPI - Supported versions][pypi:badge:python]
+![PyPI - License][pypi:badge:license]
+
+A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions.
 
 ## ✨ Features
 
@@ -58,6 +62,36 @@ View a unified diff of the required changes:
 lark-format --diff path/to/grammar.lark
 ```
 
+### ⚙️ Configuration
+
+`lark-format` can be customized using a TOML configuration file. The CLI resolves configuration applying the following order of precedence:
+
+1. **Explicit Config File:** Passed via the `--config` flag (`lark-format --config my-config.toml ...`).
+2. **Local Config File:** A file named `.lark-formatter.toml` located in the current working directory.
+3. **Project Config File:** The `[tool.lark.format]` table inside your project's `pyproject.toml` file.
+
+#### Supported Options
+
+| Option         | Type     | Default      | Description                                                                                               |
+|----------------|----------|--------------|-----------------------------------------------------------------------------------------------------------|
+| `align_colons` | `string` | `"trailing"` | Either `"trailing"` or `"hanging"` to specify how colons are spaced and aligned across grammar rules.     |
+| `indent_width` | `int`    | `4`          | The number of spaces to use for multi-line block and pipe (`\|`) indentation.                             |
+
+#### Example using `.lark-formatter.toml`
+
+```toml
+align_colons = "trailing"
+indent_width = 4
+```
+
+#### Example using `pyproject.toml`
+
+```toml
+[tool.lark.format]
+align_colons = "trailing"
+indent_width = 4
+```
+
 ## 🛠️ Programmatic API
 
 You can also use the formatter programmatically within your Python scripts:
@@ -102,3 +136,9 @@ This project uses `uv` for dependency and environment management.
 ## 📄 License
 
 This project is licensed under the Apache 2.0 License - see the [LICENSE.txt](LICENSE.txt) file for details.
+
+
+[dynova-homepage]: https://dynova.io
+[dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
+[pypi:badge:python]: https://img.shields.io/badge/python-3.10+-blue.svg
+[pypi:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
