@@ -6,7 +6,8 @@ from typing import List
 from lark import Tree, Token
 from lark.visitors import Interpreter
 
-from .alignment import AlignmentManager, FormatterConfig
+from .alignment import AlignmentManager
+from .config import FormatterConfig
 from .comments import CommentStash
 
 

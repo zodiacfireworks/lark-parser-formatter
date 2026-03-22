@@ -2,18 +2,8 @@
 Alignment manager for Lark rules.
 """
 
-from typing import Literal, List, Optional
-from dataclasses import dataclass
-
-AlignMethod = Literal["none", "trailing", "hanging"]
-
-
-@dataclass
-class FormatterConfig:
-    align_colons: AlignMethod = "trailing"
-    indent_width: int = 4
-    column_limit: int = 100
-    grouped_alignments: bool = True
+from typing import List, Optional
+from .config import FormatterConfig
 
 
 class AlignmentManager:

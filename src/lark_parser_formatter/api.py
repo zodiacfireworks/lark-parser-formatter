@@ -6,7 +6,7 @@ from typing import Optional
 import lark
 from lark import Lark
 
-from .alignment import FormatterConfig
+from .config import FormatterConfig
 from .comments import CommentStash
 from .visitor import LarkFormatterVisitor
 

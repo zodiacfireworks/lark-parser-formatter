@@ -35,7 +35,7 @@ rule2: "a"
 
 
 def test_align_colons_hanging():
-    from lark_parser_formatter.alignment import FormatterConfig
+    from lark_parser_formatter.config import FormatterConfig
 
     grammar = """
 foo: "a"
@@ -48,7 +48,7 @@ long_rule: "b"
 
 
 def test_align_colons_trailing():
-    from lark_parser_formatter.alignment import FormatterConfig
+    from lark_parser_formatter.config import FormatterConfig
 
     grammar = """
 foo: "a"
@@ -61,7 +61,7 @@ long_rule: "b"
 
 
 def test_comment_formatting():
-    from lark_parser_formatter.alignment import FormatterConfig
+    from lark_parser_formatter.config import FormatterConfig
 
     grammar = """
 NOUN: "flies" | "bananas" // end rule comment
