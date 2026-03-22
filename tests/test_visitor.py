@@ -32,3 +32,46 @@ rule2: "a"
     tree2 = parser2.parse("z")
 
     assert tree1 == tree2
+
+
+def test_align_colons_hanging():
+    from lark_parser_formatter.alignment import FormatterConfig
+
+    grammar = """
+foo: "a"
+long_rule: "b"
+"""
+    config = FormatterConfig(align_colons="hanging")
+    formatted = format_text(grammar, config)
+    assert 'foo: "a"' in formatted
+    assert 'long_rule: "b"' in formatted
+
+
+def test_align_colons_trailing():
+    from lark_parser_formatter.alignment import FormatterConfig
+
+    grammar = """
+foo: "a"
+long_rule: "b"
+"""
+    config = FormatterConfig(align_colons="trailing")
+    formatted = format_text(grammar, config).splitlines()
+    assert any("foo       :" in line for line in formatted)
+    assert any("long_rule :" in line for line in formatted)
+
+
+def test_comment_formatting():
+    from lark_parser_formatter.alignment import FormatterConfig
+
+    grammar = """
+NOUN: "flies" | "bananas" // end rule comment
+VERB: "like"
+    | "flies"  // end expansion comment
+%import common.WS // directive comment
+"""
+    config = FormatterConfig(align_colons="hanging", indent_width=4)
+    formatted = format_text(grammar, config)
+
+    assert '// end rule comment\nNOUN: "flies"\n    | "bananas"' in formatted
+    assert 'VERB: "like"\n    // end expansion comment\n    | "flies"' in formatted
+    assert "// directive comment\n%import common.WS" in formatted
