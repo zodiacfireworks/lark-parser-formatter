@@ -9,9 +9,10 @@ noun: adj? NOUN
 verb: VERB
 adj: ADJ
 
-NOUN: "flies" | "bananas" | "fruit"
-VERB: "like" | "flies"
+NOUN: "flies" | "bananas" | "fruit" // sample comment at the end of line
+VERB: "like"
+    | "flies"  // sample comment at the end of line
 ADJ: "fruit"
 
-%import common.WS
+%import common.WS // another sample comment
 %ignore WS

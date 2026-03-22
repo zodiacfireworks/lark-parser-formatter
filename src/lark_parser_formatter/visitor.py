@@ -49,9 +49,16 @@ class LarkFormatterVisitor(Interpreter):
         self.write(" " * self.current_indent)
 
     def handle_comments(self, line: int) -> None:
-        # Drain comments before this line
+        # Drain comments before or on this line
         for c in self.comments.get_comments_before_line(line):
-            self.write(f"{c.text}\n")
+            text = c.text.strip()
+            if text.startswith("//"):
+                clean = text[2:].strip()
+            else:
+                clean = text
+            if clean:
+                self.write_indent()
+                self.write(f"// {clean}\n")
 
     def rule(self, tree: Tree) -> None:
         """Format a parser rule."""
@@ -131,6 +138,9 @@ class LarkFormatterVisitor(Interpreter):
         for child in tree.children:
             if isinstance(child, Token) and child.value.strip() == "|":
                 self.write("\n")
+                line_to_extract = getattr(child, "end_line", getattr(child, "line", 0))
+                if line_to_extract:
+                    self.handle_comments(line_to_extract)
                 self.write_indent()
                 self.write("| ")
             elif isinstance(child, Tree):
@@ -167,6 +177,8 @@ class LarkFormatterVisitor(Interpreter):
             first = False
 
     def multi_import(self, tree: Tree) -> None:
+        if getattr(tree.meta, "line", 0):
+            self.handle_comments(tree.meta.line)
         self.write("%import ")
         for child in tree.children[1:]:
             if child is None:
@@ -194,6 +206,8 @@ class LarkFormatterVisitor(Interpreter):
     # Fallback visitor for other tree types (literal, literal_range, etc.)
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":
+            if getattr(tree.meta, "line", 0):
+                self.handle_comments(tree.meta.line)
             self.write("%import ")
             for child in tree.children[1:]:
                 if child is None:

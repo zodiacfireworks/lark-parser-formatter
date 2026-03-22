@@ -35,11 +35,11 @@ class CommentStash:
         return token
 
     def get_comments_before_line(self, line: int) -> List[Comment]:
-        """Return and remove comments that appear strictly before the given line."""
+        """Return and remove comments that appear strictly before or on the given line."""
         matching = []
         remaining = []
         for c in self.comments:
-            if c.end_line < line:
+            if c.end_line <= line:
                 matching.append(c)
             else:
                 remaining.append(c)
