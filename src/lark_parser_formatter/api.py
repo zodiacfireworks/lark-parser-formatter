@@ -41,11 +41,6 @@ def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
 
     import re
 
-    # Append any remaining attached comments
-    remaining = comments.get_remaining()
-    for c in remaining:
-        formatted += f"\n{c.text}\n"
-
     # Squash more than 2 consecutive newlines to exactly 2 to ensure idempotency
     formatted = re.sub(r"\n{3,}", "\n\n", formatted)
 

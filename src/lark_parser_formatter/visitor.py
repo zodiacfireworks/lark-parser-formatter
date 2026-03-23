@@ -28,6 +28,22 @@ class LarkFormatterVisitor(Interpreter):
         self.colon_col = self.alignment.calculate_colon_column(self.rule_names)
 
         self.visit(tree)
+
+        for c in self.comments.get_remaining():
+            text = c.text.strip()
+            if text.startswith("//"):
+                clean = text[2:].strip()
+            elif text.startswith("#"):
+                clean = text[1:].strip()
+            else:
+                clean = text
+
+            style = getattr(self.config, "comment_style", "//")
+            if clean:
+                self.write(f"\n{style} {clean}\n")
+            else:
+                self.write(f"\n{style}\n")
+
         return "".join(self.output)
 
     def _collect_rule_names(self, tree: Tree) -> None:
@@ -55,11 +71,17 @@ class LarkFormatterVisitor(Interpreter):
             text = c.text.strip()
             if text.startswith("//"):
                 clean = text[2:].strip()
+            elif text.startswith("#"):
+                clean = text[1:].strip()
             else:
                 clean = text
+
+            style = getattr(self.config, "comment_style", "//")
+            self.write_indent()
             if clean:
-                self.write_indent()
-                self.write(f"// {clean}\n")
+                self.write(f"{style} {clean}\n")
+            else:
+                self.write(f"{style}\n")
 
     def rule(self, tree: Tree) -> None:
         """Format a parser rule."""

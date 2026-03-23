@@ -15,20 +15,46 @@ else:
 from .api import format_text, FormatterConfig
 
 
-@click.command(context_settings={"help_option_names": ["-h", "--help"]})
+@click.command(
+    context_settings={
+        "help_option_names": [
+            "-h",
+            "--help",
+        ],
+    },
+)
 @click.argument(
-    "files", nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path)
+    "files",
+    nargs=-1,
+    type=click.Path(
+        exists=True,
+        dir_okay=False,
+        path_type=Path,
+    ),
 )
-@click.option("-i", "--inplace", is_flag=True, help="Modify files directly.")
 @click.option(
-    "--check", is_flag=True, help="Return error code 1 if file needs changes (for CI)."
+    "-i",
+    "--inplace",
+    is_flag=True,
+    help="Modify files directly.",
 )
 @click.option(
-    "--diff", is_flag=True, help="Show a unified diff of the proposed changes."
+    "--check",
+    is_flag=True,
+    help="Return error code 1 if file needs changes (for CI).",
+)
+@click.option(
+    "--diff",
+    is_flag=True,
+    help="Show a unified diff of the proposed changes.",
 )
 @click.option(
     "--config",
-    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    type=click.Path(
+        exists=True,
+        dir_okay=False,
+        path_type=Path,
+    ),
     help="Path to config file.",
 )
 def main(files, inplace, check, diff, config):
@@ -62,7 +88,11 @@ def main(files, inplace, check, diff, config):
                     pyproject_data.get("tool", {}).get("lark", {}).get("format", {})
                 )
 
-    valid_keys = {"align_colons", "indent_width"}
+    valid_keys = {
+        "align_colons",
+        "indent_width",
+        "comment_style",
+    }
     filtered_config = {k: v for k, v in config_dict.items() if k in valid_keys}
     formatter_config = FormatterConfig(**filtered_config)
 

@@ -75,3 +75,18 @@ VERB: "like"
     assert '// end rule comment\nNOUN: "flies"\n    | "bananas"' in formatted
     assert 'VERB: "like"\n    // end expansion comment\n    | "flies"' in formatted
     assert "// directive comment\n%import common.WS" in formatted
+
+
+def test_comment_formatting_python_style():
+    from lark_parser_formatter.config import FormatterConfig
+
+    grammar = """
+NOUN: "flies" | "bananas" // end rule comment
+VERB: "like"
+    | "flies"  # end expansion comment
+"""
+    config = FormatterConfig(align_colons="hanging", indent_width=4, comment_style="#")
+    formatted = format_text(grammar, config)
+
+    assert '# end rule comment\nNOUN: "flies"\n    | "bananas"' in formatted
+    assert 'VERB: "like"\n    # end expansion comment\n    | "flies"' in formatted

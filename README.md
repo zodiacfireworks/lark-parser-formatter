@@ -76,12 +76,14 @@ lark-format --diff path/to/grammar.lark
 |----------------|----------|--------------|-----------------------------------------------------------------------------------------------------------|
 | `align_colons` | `string` | `"trailing"` | Either `"trailing"` or `"hanging"` to specify how colons are spaced and aligned across grammar rules.     |
 | `indent_width` | `int`    | `4`          | The number of spaces to use for multi-line block and pipe (`\|`) indentation.                             |
+| `comment_style`| `string` | `"//"`       | Preferred style for emitted comments. Allowed properties: `"//"` (C-like) or `"#"` (Python-like).         |
 
 #### Example using `.lark-formatter.toml`
 
 ```toml
 align_colons = "trailing"
 indent_width = 4
+comment_style = "//"
 ```
 
 #### Example using `pyproject.toml`
@@ -90,6 +92,7 @@ indent_width = 4
 [tool.lark.format]
 align_colons = "trailing"
 indent_width = 4
+comment_style = "//"
 ```
 
 ## 🛠️ Programmatic API
