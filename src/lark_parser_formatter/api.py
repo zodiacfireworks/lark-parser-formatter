@@ -41,7 +41,11 @@ def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
 
     import re
 
-    # Squash more than 2 consecutive newlines to exactly 2 to ensure idempotency
-    formatted = re.sub(r"\n{3,}", "\n\n", formatted)
+    # Squash max empty lines to ensure idempotency while respecting settings
+    max_empty = getattr(config, "max_empty_lines_to_keep", 1)
+    if max_empty >= 0:
+        newlines_to_match = max_empty + 2
+        replace_with = "\n" * (max_empty + 1)
+        formatted = re.sub(rf"\n{{{newlines_to_match},}}", replace_with, formatted)
 
     return formatted.strip() + "\n"

@@ -92,6 +92,10 @@ def main(files, inplace, check, diff, config):
         "align_colons",
         "indent_width",
         "comment_style",
+        "use_tab",
+        "tab_width",
+        "max_empty_lines_to_keep",
+        "min_empty_lines",
     }
     filtered_config = {k: v for k, v in config_dict.items() if k in valid_keys}
     formatter_config = FormatterConfig(**filtered_config)

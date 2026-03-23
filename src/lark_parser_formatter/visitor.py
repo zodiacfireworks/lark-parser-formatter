@@ -63,7 +63,26 @@ class LarkFormatterVisitor(Interpreter):
         self.output.append(text)
 
     def write_indent(self) -> None:
-        self.write(" " * self.current_indent)
+        if getattr(self.config, "use_tab", False):
+            tabs = self.current_indent // getattr(self.config, "indent_width", 4)
+            self.write("\t" * tabs)
+        else:
+            self.write(" " * self.current_indent)
+
+    def _enforce_min_empty_lines(self) -> None:
+        if not self.output:
+            return
+
+        min_empty = getattr(self.config, "min_empty_lines", 1)
+        if min_empty < 0:
+            return
+
+        trailing_text = "".join(self.output[-5:])
+        newlines = len(trailing_text) - len(trailing_text.rstrip("\n"))
+
+        required_newlines = min_empty + 1
+        if newlines < required_newlines:
+            self.write("\n" * (required_newlines - newlines))
 
     def handle_comments(self, line: int) -> None:
         # Drain comments before or on this line
@@ -93,6 +112,7 @@ class LarkFormatterVisitor(Interpreter):
 
     def ignore(self, tree: Tree) -> None:
         """Format %ignore directive."""
+        self._enforce_min_empty_lines()
         if tree.meta.line:
             self.handle_comments(tree.meta.line)
 
@@ -102,10 +122,11 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(child)
             elif isinstance(child, Token):
                 self.write(child.value)
-        self.write("\n\n")
+        self.write("\n")
 
     def _format_definition(self, tree: Tree) -> None:
         # Generic handling for rules and tokens
+        self._enforce_min_empty_lines()
         name_node = tree.children[0]
         if isinstance(name_node, Token):
             name = name_node.value
@@ -155,7 +176,7 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(child)
             self.current_indent = 0
 
-        self.write("\n\n")
+        self.write("\n")
 
     def expansions(self, tree: Tree) -> None:
         for child in tree.children:
@@ -200,6 +221,7 @@ class LarkFormatterVisitor(Interpreter):
             first = False
 
     def multi_import(self, tree: Tree) -> None:
+        self._enforce_min_empty_lines()
         if getattr(tree.meta, "line", 0):
             self.handle_comments(tree.meta.line)
         self.write("%import ")
@@ -212,7 +234,7 @@ class LarkFormatterVisitor(Interpreter):
                     self.write(" ")
             elif isinstance(child, Token):
                 self.write(child.value)
-        self.write("\n\n")
+        self.write("\n")
 
     def name_list(self, tree: Tree) -> None:
         for child in tree.children:
@@ -229,6 +251,7 @@ class LarkFormatterVisitor(Interpreter):
     # Fallback visitor for other tree types (literal, literal_range, etc.)
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":
+            self._enforce_min_empty_lines()
             if getattr(tree.meta, "line", 0):
                 self.handle_comments(tree.meta.line)
             self.write("%import ")
@@ -242,7 +265,7 @@ class LarkFormatterVisitor(Interpreter):
                         self.write(" -> ")
                     else:
                         self.write(child.value)
-            self.write("\n\n")
+            self.write("\n")
             return
 
         for child in tree.children:
