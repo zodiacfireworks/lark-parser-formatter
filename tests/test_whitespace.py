@@ -7,7 +7,9 @@ def test_use_tab():
 rule: "a"
     | "b"
 """
-    config = FormatterConfig(use_tab=True, indent_width=4)
+    config = FormatterConfig(
+        use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False
+    )
     formatted = format_text(grammar, config).splitlines()
     assert '\t| "b"' in formatted
 

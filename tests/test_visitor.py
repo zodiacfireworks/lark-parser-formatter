@@ -41,7 +41,9 @@ def test_align_colons_hanging():
 foo: "a"
 long_rule: "b"
 """
-    config = FormatterConfig(align_colons="hanging")
+    config = FormatterConfig(
+        align_colons="hanging", allow_short_rules_on_a_single_line=False
+    )
     formatted = format_text(grammar, config)
     assert 'foo: "a"' in formatted
     assert 'long_rule: "b"' in formatted
@@ -69,12 +71,14 @@ VERB: "like"
     | "flies"  // end expansion comment
 %import common.WS // directive comment
 """
-    config = FormatterConfig(align_colons="hanging", indent_width=4)
+    config = FormatterConfig(
+        align_colons="hanging", indent_width=4, allow_short_rules_on_a_single_line=False
+    )
     formatted = format_text(grammar, config)
 
-    assert '// end rule comment\nNOUN: "flies"\n    | "bananas"' in formatted
-    assert 'VERB: "like"\n    // end expansion comment\n    | "flies"' in formatted
-    assert "// directive comment\n%import common.WS" in formatted
+    assert 'NOUN: "flies"\n    | "bananas"  // end rule comment' in formatted
+    assert 'VERB: "like"\n    | "flies"  // end expansion comment' in formatted
+    assert "%import common.WS  // directive comment" in formatted
 
 
 def test_comment_formatting_python_style():
@@ -85,8 +89,13 @@ NOUN: "flies" | "bananas" // end rule comment
 VERB: "like"
     | "flies"  # end expansion comment
 """
-    config = FormatterConfig(align_colons="hanging", indent_width=4, comment_style="#")
+    config = FormatterConfig(
+        align_colons="hanging",
+        indent_width=4,
+        comment_style="#",
+        allow_short_rules_on_a_single_line=False,
+    )
     formatted = format_text(grammar, config)
 
-    assert '# end rule comment\nNOUN: "flies"\n    | "bananas"' in formatted
-    assert 'VERB: "like"\n    # end expansion comment\n    | "flies"' in formatted
+    assert 'NOUN: "flies"\n    | "bananas"  # end rule comment' in formatted
+    assert 'VERB: "like"\n    | "flies"  # end expansion comment' in formatted
