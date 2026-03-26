@@ -96,6 +96,11 @@ def main(files, inplace, check, diff, config):
         "tab_width",
         "max_empty_lines_to_keep",
         "min_empty_lines",
+        "align_labels",
+        "align_first_tokens",
+        "allow_short_rules_on_a_single_line",
+        "single_line_overrules_hanging_colon",
+        "allow_short_blocks_on_a_single_line",
     }
     filtered_config = {k: v for k, v in config_dict.items() if k in valid_keys}
     formatter_config = FormatterConfig(**filtered_config)

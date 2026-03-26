@@ -48,4 +48,7 @@ def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
         replace_with = "\n" * (max_empty + 1)
         formatted = re.sub(rf"\n{{{newlines_to_match},}}", replace_with, formatted)
 
+    # Strip trailing whitespaces universally across generated format lines
+    formatted = "\n".join(line.rstrip() for line in formatted.splitlines())
+
     return formatted.strip() + "\n"
