@@ -2,13 +2,14 @@
 CST Visitor for formatting Lark grammars.
 """
 
-from typing import List
+from typing import Dict, List
 from lark import Tree, Token
 from lark.visitors import Interpreter
 
 from .alignment import AlignmentManager
 from .config import FormatterConfig
 from .comments import CommentStash
+from .directives import DirectivePlanner, _SyntheticMultiImport
 
 
 class LarkFormatterVisitor(Interpreter):
@@ -25,32 +26,80 @@ class LarkFormatterVisitor(Interpreter):
         self.target_first_token_col = 0
         self.last_node_end_line = 0
 
-        # Determine rule names for colon alignment padding
+        # Per-node colon column (populated in format())
+        self.group_colon_col: Dict[int, int] = {}
+        # Global fallback colon column
+        self.colon_col = 0
+
+        # Alias alignment – set per _format_definition call
+        self.current_label_col = 0
+
         self.rule_names: List[str] = []
+        # skip next _enforce_min_empty_lines call (used by _visit_ordered)
+        self._skip_enforce: bool = False
+        # track consecutive %ignore nodes to suppress blank lines between them
+        self._last_was_ignore: bool = False
+
+    # ------------------------------------------------------------------
+    # Public entry point
+    # ------------------------------------------------------------------
 
     def format(self, tree: Tree) -> str:
-        # Pre-pass to find all rule names for colon alignment group
+        # Build per-node colon alignment groups
+        self.group_colon_col = self.alignment.build_group_colon_cols(tree.children)
+        # Global colon_col used for dry-run visitors
         self._collect_rule_names(tree)
         self.colon_col = self.alignment.calculate_colon_column(self.rule_names)
 
-        self.visit(tree)
+        # Re-order directives according to config
+        planner = DirectivePlanner(self.config)
+        ordered_children = planner.plan(tree)
+
+        self._visit_ordered(ordered_children)
 
         for c in self.comments.get_remaining():
-            text = c.text.strip()
-            if text.startswith("//"):
-                clean = text[2:].strip()
-            elif text.startswith("#"):
-                clean = text[1:].strip()
-            else:
-                clean = text
-
-            style = getattr(self.config, "comment_style", "//")
-            if clean:
-                self.write(f"\n{style} {clean}\n")
-            else:
-                self.write(f"\n{style}\n")
+            self._emit_comment_text(c.text)
 
         return "".join(self.output)
+
+    def _visit_ordered(self, children: list) -> None:
+        """Visit a pre-ordered list of nodes/sentinels."""
+        prev_end_line: int = 0
+        for child in children:
+            if child is None:
+                # blank-line sentinel between import groups
+                self._enforce_min_empty_lines()
+                prev_end_line = 0
+                continue
+            if isinstance(child, _SyntheticMultiImport):
+                self._format_synthetic_multi_import(child)
+                prev_end_line = 0
+                continue
+            if isinstance(child, Tree):
+                # Preserve source blank-line gaps for rule/token nodes
+                if child.data in ("rule", "token") and prev_end_line:
+                    node_start = getattr(child.meta, "line", 0)
+                    if node_start and node_start > prev_end_line:
+                        source_gap = node_start - prev_end_line - 1
+                        max_gap = getattr(self.config, "max_empty_lines_to_keep", 1)
+                        gap = min(source_gap, max_gap)
+                        # Emit the full desired gap (min + extra) and then
+                        # tell _format_definition to skip its own enforcement
+                        min_e = getattr(self.config, "min_empty_lines", 1)
+                        desired = max(min_e, gap)
+                        # Count current trailing newlines
+                        tail = "".join(self.output[-5:])
+                        current_nl = len(tail) - len(tail.rstrip("\n"))
+                        to_add = max(0, desired + 1 - current_nl)
+                        if to_add:
+                            self.write("\n" * to_add)
+                        self._skip_enforce = True
+                self.visit(child)
+                prev_end_line = getattr(child.meta, "end_line", 0)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
 
     def get_current_column(self) -> int:
         col = 0
@@ -69,8 +118,10 @@ class LarkFormatterVisitor(Interpreter):
                     name_token = child.children[0]
                     if isinstance(name_token, Token):
                         self.rule_names.append(name_token.value)
-                    elif isinstance(name_token, Tree) and name_token.children:
-                        first = name_token.children[0]
+                    elif (
+                        isinstance(name_node := name_token, Tree) and name_node.children
+                    ):
+                        first = name_node.children[0]
                         if isinstance(first, Token):
                             self.rule_names.append(first.value)
                 self._collect_rule_names(child)
@@ -88,6 +139,9 @@ class LarkFormatterVisitor(Interpreter):
     def _enforce_min_empty_lines(self) -> None:
         if not self.output or self.is_dry_run:
             return
+        if self._skip_enforce:
+            self._skip_enforce = False
+            return
 
         min_empty = getattr(self.config, "min_empty_lines", 1)
         if min_empty < 0:
@@ -100,26 +154,28 @@ class LarkFormatterVisitor(Interpreter):
         if newlines < required_newlines:
             self.write("\n" * (required_newlines - newlines))
 
+    # ------------------------------------------------------------------
+    # Comment helpers
+    # ------------------------------------------------------------------
+
+    def _emit_comment_text(self, text: str) -> None:
+        """Normalise and emit a comment line (with indentation)."""
+        text = text.strip()
+        if text.startswith("//"):
+            clean = text[2:].strip()
+        elif text.startswith("#"):
+            clean = text[1:].strip()
+        else:
+            clean = text
+        style = getattr(self.config, "comment_style", "//")
+        self.write_indent()
+        self.write(f"{style} {clean}\n" if clean else f"{style}\n")
+
     def handle_comments(self, line: int) -> None:
         if self.is_dry_run:
             return
-
-        # Drain comments before this line
         for c in self.comments.get_comments_before_line(line):
-            text = c.text.strip()
-            if text.startswith("//"):
-                clean = text[2:].strip()
-            elif text.startswith("#"):
-                clean = text[1:].strip()
-            else:
-                clean = text
-
-            style = getattr(self.config, "comment_style", "//")
-            self.write_indent()
-            if clean:
-                self.write(f"{style} {clean}\n")
-            else:
-                self.write(f"{style}\n")
+            self._emit_comment_text(c.text)
 
     def handle_inline_comment(self, line: int) -> None:
         if not line or self.is_dry_run:
@@ -143,6 +199,27 @@ class LarkFormatterVisitor(Interpreter):
             else:
                 self.write(f"  {style} {clean}")
 
+    def _lift_or_inline_comment(self, line: int) -> bool:
+        """
+        If lift_inline_comments is True and there is an inline comment on
+        *line*, emit it as a leading block comment on the current output
+        position and return True.  Otherwise return False (caller should
+        use handle_inline_comment instead).
+        """
+        if not line or self.is_dry_run:
+            return False
+        if not getattr(self.config, "lift_inline_comments", True):
+            return False
+        c = self.comments.get_inline_comment(line)
+        if c:
+            self._emit_comment_text(c.text)
+            return True
+        return False
+
+    # ------------------------------------------------------------------
+    # Rule / token formatting
+    # ------------------------------------------------------------------
+
     def rule(self, tree: Tree) -> None:
         """Format a parser rule."""
         self._format_definition(tree)
@@ -153,18 +230,27 @@ class LarkFormatterVisitor(Interpreter):
 
     def ignore(self, tree: Tree) -> None:
         """Format %ignore directive."""
-        self._enforce_min_empty_lines()
+        # Between consecutive ignores (when group_ignores=True) we want NO
+        # blank line.  We only enforce the min blank line before the FIRST
+        # ignore in a group (i.e. when the previous node was not also an ignore).
+        if not (self.config.group_ignores and self._last_was_ignore):
+            self._enforce_min_empty_lines()
+        self._last_was_ignore = True
         if tree.meta.line:
             self.handle_comments(tree.meta.line)
 
         self.write("%ignore ")
-        for child in tree.children[1:]:  # Skip %ignore token itself
+        for child in tree.children[1:]:
             if isinstance(child, Tree):
                 self.visit(child)
             elif isinstance(child, Token):
                 self.write(child.value)
         self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
         self.write("\n")
+
+    # ------------------------------------------------------------------
+    # Single-line / label helpers
+    # ------------------------------------------------------------------
 
     def _check_single_line(
         self, name: str, expansions_children: list
@@ -225,6 +311,10 @@ class LarkFormatterVisitor(Interpreter):
 
         return max_col
 
+    # ------------------------------------------------------------------
+    # Core definition formatter
+    # ------------------------------------------------------------------
+
     def _format_definition(self, tree: Tree) -> None:
         self._enforce_min_empty_lines()
         name_node = tree.children[0]
@@ -243,7 +333,13 @@ class LarkFormatterVisitor(Interpreter):
             name = ""
             line = getattr(tree.meta, "line", getattr(name_node.meta, "line", 0))
 
+        end_line = getattr(tree.meta, "end_line", 0)
+
+        # --- Comment lifting: if the whole rule has a trailing comment and
+        #     lift_inline_comments is on, emit it BEFORE the rule name.
         if line:
+            # Lifted comments are emitted first, then leading block comments
+            self._lift_or_inline_comment(end_line)
             self.handle_comments(line)
 
         self.write(name)
@@ -279,18 +375,23 @@ class LarkFormatterVisitor(Interpreter):
                     name, expansions_children
                 )
 
+        # Per-group colon column (falls back to global)
+        node_colon_col = self.group_colon_col.get(id(tree), self.colon_col)
+
         if is_single_line:
             if getattr(self.config, "align_colons", "trailing") in [
                 "trailing",
                 "hanging",
             ]:
-                padding = max(1, getattr(self, "colon_col", 0) - len(name))
+                padding = max(1, node_colon_col - len(name))
                 self.write(" " * padding + ": ")
             else:
                 self.write(" : ")
 
             self.write(single_line_content)
-            self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
+            # When lifting, we already emitted the comment above; skip inline
+            if not getattr(self.config, "lift_inline_comments", True):
+                self.handle_inline_comment(end_line)
             self.write("\n")
             return
 
@@ -298,9 +399,9 @@ class LarkFormatterVisitor(Interpreter):
             self.write(": ")
             self.target_first_token_col = len(name) + 2
         else:
-            padding = max(1, self.colon_col - len(name))
+            padding = max(1, node_colon_col - len(name))
             self.write(" " * padding + ": ")
-            self.target_first_token_col = self.colon_col + 2
+            self.target_first_token_col = node_colon_col + 2
 
         for child in expansions_children:
             self.current_indent = getattr(self.config, "indent_width", 4)
@@ -325,8 +426,15 @@ class LarkFormatterVisitor(Interpreter):
                 self.is_root_rule_expansions = old_root
             self.current_indent = 0
 
-        self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
+        # Trailing comment: already lifted above so we only emit inline
+        # when lift mode is off
+        if not getattr(self.config, "lift_inline_comments", True):
+            self.handle_inline_comment(end_line)
         self.write("\n")
+
+    # ------------------------------------------------------------------
+    # Expansions (inside rules)
+    # ------------------------------------------------------------------
 
     def expansions(self, tree: Tree) -> None:
         is_single_line = getattr(self, "force_single_line", False)
@@ -348,13 +456,19 @@ class LarkFormatterVisitor(Interpreter):
                     self.write(" | ")
                 else:
                     line_to_extract = getattr(child, "line", 0)
-                    if line_to_extract:
-                        # Extract the trailing comment of the previous line BEFORE creating the newline
-                        self.handle_inline_comment(line_to_extract - 1)
+
+                    if not getattr(self.config, "lift_inline_comments", True):
+                        if line_to_extract:
+                            self.handle_inline_comment(line_to_extract - 1)
 
                     self.write("\n")
                     if line_to_extract:
                         self.handle_comments(line_to_extract)
+
+                    # Lift the trailing comment on the upcoming pipe's line
+                    if getattr(self.config, "lift_inline_comments", True):
+                        if line_to_extract:
+                            self._lift_inline_comment_as_leading(line_to_extract - 1)
 
                     self.write_indent()
                     if getattr(self.config, "align_first_tokens", False):
@@ -369,6 +483,18 @@ class LarkFormatterVisitor(Interpreter):
 
         self.force_single_line = old_force
         self.is_root_rule_expansions = old_root
+
+    def _lift_inline_comment_as_leading(self, line: int) -> None:
+        """Emit the inline comment on *line* as an indented leading comment."""
+        if not line or self.is_dry_run:
+            return
+        c = self.comments.get_inline_comment(line)
+        if c:
+            self._emit_comment_text(c.text)
+
+    # ------------------------------------------------------------------
+    # Alias / expr / expansion
+    # ------------------------------------------------------------------
 
     def alias(self, tree: Tree) -> None:
         for child in tree.children:
@@ -408,6 +534,10 @@ class LarkFormatterVisitor(Interpreter):
                 self.write(child.value)
             first = False
 
+    # ------------------------------------------------------------------
+    # Import directives
+    # ------------------------------------------------------------------
+
     def multi_import(self, tree: Tree) -> None:
         self._enforce_min_empty_lines()
         if getattr(tree.meta, "line", 0):
@@ -436,6 +566,16 @@ class LarkFormatterVisitor(Interpreter):
                     self.write(child.value)
             elif isinstance(child, Tree):
                 self.visit(child)
+
+    def _format_synthetic_multi_import(self, node: _SyntheticMultiImport) -> None:
+        """Emit a collapsed %import path(A, B, ...) line."""
+        self._enforce_min_empty_lines()
+        symbols = ", ".join(node.symbols)
+        self.write(f"%import {node.path} ({symbols})\n")
+
+    # ------------------------------------------------------------------
+    # Fallback / default
+    # ------------------------------------------------------------------
 
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":

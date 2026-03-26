@@ -76,8 +76,9 @@ VERB: "like"
     )
     formatted = format_text(grammar, config)
 
-    assert 'NOUN: "flies"\n    | "bananas"  // end rule comment' in formatted
-    assert 'VERB: "like"\n    | "flies"  // end expansion comment' in formatted
+    # lift_inline_comments=True (default): comments become leading block comments
+    assert '// end rule comment\nNOUN: "flies"' in formatted
+    assert '// end expansion comment\nVERB: "like"' in formatted
     assert "%import common.WS  // directive comment" in formatted
 
 
@@ -97,5 +98,6 @@ VERB: "like"
     )
     formatted = format_text(grammar, config)
 
-    assert 'NOUN: "flies"\n    | "bananas"  # end rule comment' in formatted
-    assert 'VERB: "like"\n    | "flies"  # end expansion comment' in formatted
+    # lift_inline_comments=True (default): comments become leading block comments
+    assert '# end rule comment\nNOUN: "flies"' in formatted
+    assert '# end expansion comment\nVERB: "like"' in formatted

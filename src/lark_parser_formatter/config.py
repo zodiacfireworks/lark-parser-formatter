@@ -134,3 +134,47 @@ class FormatterConfig:
 
     Default is `False`.
     """
+
+    lift_inline_comments: bool = True
+    """If `True`, trailing inline comments on a rule or alternative are promoted
+    to a leading block comment on the line immediately above the rule or
+    alternative.
+
+    For example, `NOUN: "a" | "b" // remark` becomes::
+
+        // remark
+        NOUN : "a"
+            | "b"
+
+    And `| "flies"  // remark` placed between alternatives becomes::
+
+        // remark
+        | "flies"
+
+    When `False` (legacy behaviour), comments are kept at the end of the line
+    they were written on.  Default is `True`.
+    """
+
+    group_imports: bool = True
+    """If `True`, `%import` directives are sorted alphabetically and grouped by
+    their import path, with relative imports (starting with `.`) placed first.
+
+    A blank line is inserted between each path group.  Default is `True`.
+    """
+
+    collapse_imports: bool = False
+    """If `True`, multiple `%import` directives sharing the same path are merged
+    into a single multi-import statement::
+
+        %import path(A, B, C)
+
+    Imports that carry a `-> alias` are never collapsed because aliases cannot
+    be expressed in the multi-import form.  Default is `False`.
+    """
+
+    group_ignores: bool = True
+    """If `True`, all `%ignore` directives are collected and emitted at the end
+    of the file with no blank lines between them.
+
+    Default is `True`.
+    """
