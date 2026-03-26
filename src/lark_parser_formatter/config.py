@@ -11,12 +11,126 @@ CommentStyle = Literal["//", "#"]
 
 @dataclass
 class FormatterConfig:
+    """Configuration for the Lark grammar formatter.
+
+    Controls whitespace, alignment, line breaking, and comment style
+    when formatting `.lark` grammar files.
+    """
+
     align_colons: AlignMethod = "trailing"
+    """How to align the colon (`:`) separator between a rule name and its body.
+
+    - `"none"`: No alignment; colon placed directly after the rule name
+        (`rule: ...`).
+    - `"trailing"` *(default)*: Colons are right-padded so that they all line
+        up vertically across rules in the same file (`rule   : ...`).
+    - `"hanging"`: Colon placed immediately after the name, continuation
+        lines are indented (`rule: ...`  →  `    | ...`).
+    """
+
     indent_width: int = 4
+    """Number of spaces used for each level of indentation.
+
+    Applies when `use_tab` is `False`.  Default is `4`.
+    """
+
     use_tab: bool = False
+    """If `True`, use hard tab characters (`\\t`) for indentation instead
+    of spaces.
+
+    The effective tab size is controlled by `tab_width`.  Default is
+    `False`.
+    """
+
     tab_width: int = 4
+    """Number of spaces represented by a single tab character.
+
+    Only relevant when `use_tab` is `True`.  Default is `4`.
+    """
+
     max_empty_lines_to_keep: int = 1
+    """Maximum number of consecutive blank lines that will be preserved between
+    rules.
+
+    Extra blank lines beyond this limit are collapsed.  Default is `1`.
+    """
+
     min_empty_lines: int = 1
+    """Minimum number of blank lines guaranteed between top-level rule
+    definitions.
+
+    If the source has fewer blank lines, extras are inserted.  Default is `1`.
+    """
+
     column_limit: int = 100
+    """Soft column limit used when deciding whether a rule can stay on one line.
+
+    Rules whose formatted content would exceed `(2/3) * column_limit`
+    characters are expanded to multiple lines.  Default is `100`.
+    """
+
     grouped_alignments: bool = True
+    """If `True`, colon alignment is calculated globally across all rules in
+    the file.
+
+    When `False`, each rule is aligned independently.  Default is `True`.
+    """
+
     comment_style: CommentStyle = "//"
+    """Output style for comments rewritten by the formatter.
+
+    - `"//"` *(default)*: C-style comments (e.g. `// remark`).
+    - `"#"`: Python-style comments (e.g. `# remark`).
+
+    Both `//` and `#` comment styles are recognised on *input* regardless of this
+    setting; this option only affects the *output* representation.
+    """
+
+    align_labels: bool = True
+    """If `True`, `-> alias` labels on expansion alternatives are vertically
+    aligned.
+
+    The `->` arrow is padded so that all aliases in a rule start at the same
+    column.
+
+    Default is `True`.
+    """
+
+    align_first_tokens: bool = False
+    """If `True`, the first token after a `|` pipe is aligned to the column of
+    the first token on the rule's opening line.
+
+    This produces a visual "grid" effect across alternatives.  Default is
+    `False`.
+    """
+
+    allow_short_rules_on_a_single_line: bool = True
+    """If `True`, simple rules that fit within the column limit are collapsed
+    to a single line (e.g. `rule : "A" | "B"`).
+
+    Set to `False` to always expand each alternative onto its own line.
+    Default is `True`.
+    """
+
+    single_line_overrules_hanging_colon: bool = True
+    """If `True`, a rule that fits on a single line will be kept on one line
+    even when `align_colons` is set to `"hanging"`.
+
+    When `False`, hanging-colon rules are always expanded regardless of length.
+    Default is `True`.
+    """
+
+    allow_short_blocks_on_a_single_line: bool = True
+    """If `True`, inline grouping blocks `( ... )` that fit within the column
+    limit are collapsed to a single line.
+
+    Set to `False` to always expand grouped alternatives.  Default is `True`.
+    """
+
+    align_trailing_comments: bool = False
+    """If `True`, trailing inline comments are padded so that they start at the
+    same column across consecutive lines (similar to `align_trailing_comments`
+    in clang-format).
+
+    Default is `False`.
+    """
