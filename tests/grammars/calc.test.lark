@@ -18,6 +18,8 @@
 
 %import common.CNAME -> NAME
 
-%import common (NUMBER, WS_INLINE)
+%import common.NUMBER
+
+%import common.WS_INLINE
 
 %ignore WS_INLINE
