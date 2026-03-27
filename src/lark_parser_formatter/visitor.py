@@ -236,7 +236,10 @@ class LarkFormatterVisitor(Interpreter):
         if not (self.config.group_ignores and self._last_was_ignore):
             self._enforce_min_empty_lines()
         self._last_was_ignore = True
+        end_line = getattr(tree.meta, "end_line", 0)
         if tree.meta.line:
+            if getattr(self.config, "lift_inline_comments", True):
+                self._lift_or_inline_comment(end_line)
             self.handle_comments(tree.meta.line)
 
         self.write("%ignore ")
@@ -245,7 +248,8 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(child)
             elif isinstance(child, Token):
                 self.write(child.value)
-        self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
+        if not getattr(self.config, "lift_inline_comments", True):
+            self.handle_inline_comment(end_line)
         self.write("\n")
 
     # ------------------------------------------------------------------
@@ -571,7 +575,10 @@ class LarkFormatterVisitor(Interpreter):
 
     def multi_import(self, tree: Tree) -> None:
         self._enforce_min_empty_lines()
+        end_line = getattr(tree.meta, "end_line", 0)
         if getattr(tree.meta, "line", 0):
+            if getattr(self.config, "lift_inline_comments", True):
+                self._lift_or_inline_comment(end_line)
             self.handle_comments(tree.meta.line)
         self.write("%import ")
         for child in tree.children[1:]:
@@ -583,7 +590,8 @@ class LarkFormatterVisitor(Interpreter):
                     self.write(" ")
             elif isinstance(child, Token):
                 self.write(child.value)
-        self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
+        if not getattr(self.config, "lift_inline_comments", True):
+            self.handle_inline_comment(end_line)
         self.write("\n")
 
     def name_list(self, tree: Tree) -> None:
@@ -611,7 +619,10 @@ class LarkFormatterVisitor(Interpreter):
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":
             self._enforce_min_empty_lines()
+            end_line = getattr(tree.meta, "end_line", 0)
             if getattr(tree.meta, "line", 0):
+                if getattr(self.config, "lift_inline_comments", True):
+                    self._lift_or_inline_comment(end_line)
                 self.handle_comments(tree.meta.line)
             self.write("%import ")
             for child in tree.children[1:]:
@@ -624,7 +635,8 @@ class LarkFormatterVisitor(Interpreter):
                         self.write(" -> ")
                     else:
                         self.write(child.value)
-            self.handle_inline_comment(getattr(tree.meta, "end_line", 0))
+            if not getattr(self.config, "lift_inline_comments", True):
+                self.handle_inline_comment(end_line)
             self.write("\n")
             return
 
