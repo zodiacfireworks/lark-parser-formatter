@@ -39,6 +39,8 @@ class LarkFormatterVisitor(Interpreter):
         self._skip_enforce: bool = False
         # track consecutive %ignore nodes to suppress blank lines between them
         self._last_was_ignore: bool = False
+        # track previous import path for same-path grouping (no blank between same path)
+        self._last_import_path: str | None = None
 
     # ------------------------------------------------------------------
     # Public entry point
@@ -69,10 +71,12 @@ class LarkFormatterVisitor(Interpreter):
             if child is None:
                 # blank-line sentinel between import groups
                 self._enforce_min_empty_lines()
+                self._last_import_path = None  # reset so next import gets a blank line
                 prev_end_line = 0
                 continue
             if isinstance(child, _SyntheticMultiImport):
                 self._format_synthetic_multi_import(child)
+                self._last_import_path = None
                 prev_end_line = 0
                 continue
             if isinstance(child, Tree):
@@ -295,6 +299,8 @@ class LarkFormatterVisitor(Interpreter):
 
         if self.config.align_colons == "hanging":
             temp_visitor.write(name + ": ")
+        elif self.config.align_colons == "none":
+            temp_visitor.write(name + ": ")
         else:
             padding = max(1, self.colon_col - len(name))
             temp_visitor.write(name + " " * padding + ": ")
@@ -391,14 +397,12 @@ class LarkFormatterVisitor(Interpreter):
         node_colon_col = self.group_colon_col.get(id(tree), self.colon_col)
 
         if is_single_line:
-            if getattr(self.config, "align_colons", "trailing") in [
-                "trailing",
-                "hanging",
-            ]:
+            if self.config.align_colons in ("none", "hanging"):
+                self.write(": ")
+            else:
+                # trailing: use alignment padding
                 padding = max(1, node_colon_col - len(name))
                 self.write(" " * padding + ": ")
-            else:
-                self.write(" : ")
 
             self.write(single_line_content)
             # For single-line rules always emit the trailing comment inline
@@ -408,6 +412,9 @@ class LarkFormatterVisitor(Interpreter):
             return
 
         if self.config.align_colons == "hanging":
+            self.write(": ")
+            self.target_first_token_col = len(name) + 2
+        elif self.config.align_colons == "none":
             self.write(": ")
             self.target_first_token_col = len(name) + 2
         else:
@@ -574,7 +581,18 @@ class LarkFormatterVisitor(Interpreter):
     # ------------------------------------------------------------------
 
     def multi_import(self, tree: Tree) -> None:
-        self._enforce_min_empty_lines()
+        from .directives import _get_import_path
+
+        self._last_was_ignore = False
+        path = _get_import_path(tree)
+        same_path = (
+            getattr(self.config, "group_imports", True)
+            and self._last_import_path == path
+        )
+        if not same_path:
+            self._enforce_min_empty_lines()
+        self._last_import_path = path
+
         end_line = getattr(tree.meta, "end_line", 0)
         if getattr(tree.meta, "line", 0):
             if getattr(self.config, "lift_inline_comments", True):
@@ -618,7 +636,18 @@ class LarkFormatterVisitor(Interpreter):
 
     def __default__(self, tree: Tree) -> None:
         if tree.data == "import":
-            self._enforce_min_empty_lines()
+            from .directives import _get_import_path
+
+            self._last_was_ignore = False
+            path = _get_import_path(tree)
+            same_path = (
+                getattr(self.config, "group_imports", True)
+                and self._last_import_path == path
+            )
+            if not same_path:
+                self._enforce_min_empty_lines()
+            self._last_import_path = path
+
             end_line = getattr(tree.meta, "end_line", 0)
             if getattr(tree.meta, "line", 0):
                 if getattr(self.config, "lift_inline_comments", True):

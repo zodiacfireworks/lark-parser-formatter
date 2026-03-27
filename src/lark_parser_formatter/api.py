@@ -41,7 +41,9 @@ def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
 
     import re
 
-    # Squash max empty lines to ensure idempotency while respecting settings
+    # Squash blank lines exceeding max_empty_lines_to_keep while never producing
+    # more than max(max_empty_lines_to_keep, min_empty_lines) blank lines.
+    # This ensures min_empty_lines can work up to max_empty_lines_to_keep.
     max_empty = getattr(config, "max_empty_lines_to_keep", 1)
     if max_empty >= 0:
         newlines_to_match = max_empty + 2

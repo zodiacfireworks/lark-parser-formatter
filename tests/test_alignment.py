@@ -112,15 +112,16 @@ long_rule: "b"
         assert any("long_rule :" in line for line in formatted)
 
     def test_align_colons_none_single_line(self):
-        """align_colons='none' on a single-line rule writes ' : '."""
+        """align_colons='none' on a single-line rule writes ': ' with no padding."""
         formatted = format_text(
             'SHORT: "x"\n',
             cfg(align_colons="none", allow_short_rules_on_a_single_line=True),
         )
-        assert " : " in formatted
+        assert 'SHORT: "x"' in formatted
+        assert " : " not in formatted
 
     def test_align_colons_none_multiline(self):
-        """align_colons='none' uses ' : ' separator in multi-line rules."""
+        """align_colons='none' uses ': ' separator (no padding) in multi-line rules."""
         grammar = """
 longname: "aa"
         | "bb"
@@ -128,7 +129,8 @@ longname: "aa"
         formatted = format_text(
             grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False)
         )
-        assert " : " in formatted
+        assert 'longname: "aa"' in formatted
+        assert " : " not in formatted
 
 
 # ---------------------------------------------------------------------------
