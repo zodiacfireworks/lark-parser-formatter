@@ -192,7 +192,7 @@ class LarkFormatterVisitor(Interpreter):
             style = getattr(self.config, "comment_style", "//")
 
             if getattr(self.config, "align_trailing_comments", False):
-                target = getattr(self, "max_line_length", 0)
+                target = getattr(self.config, "column_limit", 80)
                 current = self.get_current_column()
                 pad = max(1, target - current + 1)
                 self.write(" " * pad + f"{style} {clean}")
@@ -328,10 +328,16 @@ class LarkFormatterVisitor(Interpreter):
                 line = first_child.line
             else:
                 name = ""
-                line = getattr(tree.meta, "line", getattr(name_node.meta, "line", 0))
+                line = getattr(
+                    tree.meta,
+                    "line",
+                    getattr(getattr(name_node, "meta", None), "line", 0),
+                )
         else:
             name = ""
-            line = getattr(tree.meta, "line", getattr(name_node.meta, "line", 0))
+            line = getattr(
+                tree.meta, "line", getattr(getattr(name_node, "meta", None), "line", 0)
+            )
 
         end_line = getattr(tree.meta, "end_line", 0)
 
