@@ -1,37 +1,320 @@
+"""
+Tests for comments.py — CommentStash and Comment dataclass.
+
+Covers:
+- process_comment lexer callback
+- get_comments_before_line
+- get_inline_comment
+- get_remaining
+- Comment injection and retrieval
+- comment_style normalisation via _emit_comment_text
+- lift_inline_comments behaviour (integration)
+- align_trailing_comments (integration)
+"""
+
 from lark import Token
-from lark_parser_formatter.comments import CommentStash
+
+from lark_parser_formatter.api import format_text
+from lark_parser_formatter.config import FormatterConfig
+from lark_parser_formatter.comments import CommentStash, Comment
 
 
-def test_comment_stash_logic():
-    stash = CommentStash()
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-    # Simulate lexer callback
-    t1 = Token("COMMENT", "// Leading comment")
-    t1.line, t1.column, t1.end_line, t1.end_column = 1, 1, 1, 19
 
-    t2 = Token("COMMENT", "// Inline comment")
-    t2.line, t2.column, t2.end_line, t2.end_column = 2, 20, 2, 38
+def cfg(**kw) -> FormatterConfig:
+    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults.update(kw)
+    return FormatterConfig(**defaults)  # type: ignore[arg-type]
 
-    t3 = Token("COMMENT", "// Trailing comment")
-    t3.line, t3.column, t3.end_line, t3.end_column = 4, 1, 4, 20
 
-    stash.process_comment(t1)
-    stash.process_comment(t2)
-    stash.process_comment(t3)
+def _make_comment(text: str, line: int, col: int = 1) -> Comment:
+    return Comment(
+        text=text, line=line, column=col, end_line=line, end_column=col + len(text)
+    )
 
-    assert len(stash.comments) == 3
 
-    # Extract comments strictly before line 2
-    before_2 = stash.get_comments_before_line(2)
-    assert len(before_2) == 1
-    assert before_2[0].text == "// Leading comment"
+def _token(text: str, line: int, col: int = 1) -> Token:
+    t = Token("COMMENT", text)
+    t.line, t.column, t.end_line, t.end_column = line, col, line, col + len(text)
+    return t
 
-    # Only 2 comment left
-    assert len(stash.comments) == 2
 
-    # Extract before line 10
-    remaining = stash.get_comments_before_line(10)
-    assert len(remaining) == 2
-    assert remaining[0].text == "// Inline comment"
-    assert remaining[1].text == "// Trailing comment"
-    assert len(stash.comments) == 0
+# ---------------------------------------------------------------------------
+# CommentStash unit tests
+# ---------------------------------------------------------------------------
+
+
+class TestCommentStash:
+    def test_process_comment_stores(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// hello", 1))
+        assert len(stash.comments) == 1
+        assert stash.comments[0].text == "// hello"
+
+    def test_process_comment_returns_token(self):
+        stash = CommentStash()
+        t = _token("// x", 1)
+        result = stash.process_comment(t)
+        assert result is t
+
+    def test_get_comments_before_line(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// Leading comment", 1))
+        stash.process_comment(_token("// Inline comment", 2))
+        stash.process_comment(_token("// Trailing comment", 4))
+
+        before_2 = stash.get_comments_before_line(2)
+        assert len(before_2) == 1
+        assert before_2[0].text == "// Leading comment"
+        assert len(stash.comments) == 2
+
+    def test_get_comments_before_line_removes(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// a", 1))
+        stash.process_comment(_token("// b", 3))
+        stash.get_comments_before_line(10)
+        assert len(stash.comments) == 0
+
+    def test_get_inline_comment(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// Inline comment", 2, 20))
+        c = stash.get_inline_comment(2)
+        assert c is not None
+        assert c.text == "// Inline comment"
+        assert len(stash.comments) == 0
+
+    def test_get_inline_comment_none_on_miss(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// x", 1))
+        assert stash.get_inline_comment(99) is None
+
+    def test_get_remaining(self):
+        stash = CommentStash()
+        stash.process_comment(_token("// a", 1))
+        stash.process_comment(_token("// b", 2))
+        remaining = stash.get_remaining()
+        assert len(remaining) == 2
+
+    def test_full_flow(self):
+        stash = CommentStash()
+        for text, line in [("// Leading", 1), ("// Inline", 2), ("// Trailing", 4)]:
+            stash.process_comment(_token(text, line))
+
+        before_2 = stash.get_comments_before_line(2)
+        assert len(before_2) == 1
+        assert before_2[0].text == "// Leading"
+        assert len(stash.comments) == 2
+
+        remaining = stash.get_comments_before_line(10)
+        assert len(remaining) == 2
+        assert remaining[0].text == "// Inline"
+        assert remaining[1].text == "// Trailing"
+        assert len(stash.comments) == 0
+
+
+# ---------------------------------------------------------------------------
+# _emit_comment_text unit tests
+# ---------------------------------------------------------------------------
+
+
+class TestEmitCommentText:
+    def _visitor(self):
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        return LarkFormatterVisitor(FormatterConfig(), CommentStash())
+
+    def test_emit_slash_prefix(self):
+        v = self._visitor()
+        v._emit_comment_text("// hello world")
+        assert "// hello world" in "".join(v.output)
+
+    def test_emit_hash_prefix(self):
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        v = LarkFormatterVisitor(FormatterConfig(comment_style="#"), CommentStash())
+        v._emit_comment_text("# hello world")
+        assert "# hello world" in "".join(v.output)
+
+    def test_emit_bare_text_uses_style(self):
+        """Bare comment text (no // or #) is re-prefixed with comment_style."""
+        v = self._visitor()
+        v._emit_comment_text("bare text here")
+        assert "// bare text here" in "".join(v.output)
+
+
+# ---------------------------------------------------------------------------
+# handle_inline_comment unit tests
+# ---------------------------------------------------------------------------
+
+
+class TestHandleInlineComment:
+    def test_dry_run_skips(self):
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        v = LarkFormatterVisitor(
+            FormatterConfig(lift_inline_comments=False), CommentStash()
+        )
+        v.is_dry_run = True
+        v.handle_inline_comment(1)
+        assert v.output == []
+
+    def test_bare_text_inline_comment(self):
+        """handle_inline_comment: else branch (bare text without // or #)."""
+        cs = CommentStash()
+        cs.comments.append(_make_comment("bare text here", 5))
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        v = LarkFormatterVisitor(FormatterConfig(lift_inline_comments=False), cs)
+        v.write('RULE : "x"')
+        v.handle_inline_comment(5)
+        assert "bare text here" in "".join(v.output)
+
+
+# ---------------------------------------------------------------------------
+# lift_inline_comments integration tests
+# ---------------------------------------------------------------------------
+
+
+class TestCommentLifting:
+    def test_lift_rule_trailing_comment(self):
+        """A trailing comment on a rule line is lifted to a leading comment."""
+        grammar = """
+NOUN: "flies" | "bananas" // end of rule
+"""
+        formatted = format_text(
+            grammar, cfg(lift_inline_comments=True, align_colons="hanging")
+        )
+        idx_comment = formatted.index("// end of rule")
+        idx_noun = formatted.index("NOUN")
+        assert idx_comment < idx_noun
+
+    def test_lift_alternative_trailing_comment(self):
+        grammar = """
+VERB: "like"
+    | "flies"  // last alternative comment
+"""
+        formatted = format_text(
+            grammar, cfg(lift_inline_comments=True, align_colons="hanging")
+        )
+        idx_comment = formatted.index("// last alternative comment")
+        idx_verb = formatted.index("VERB")
+        assert idx_comment < idx_verb
+
+    def test_no_lift_inline_comments(self):
+        """When lift_inline_comments=False, comments stay at end of line."""
+        grammar = """
+NOUN: "flies" | "bananas" // end of rule
+"""
+        formatted = format_text(
+            grammar, cfg(lift_inline_comments=False, align_colons="hanging")
+        )
+        assert "// end of rule" in formatted
+        assert formatted.index("// end of rule") > formatted.index("NOUN")
+
+    def test_lift_uses_comment_style(self):
+        """Lifted comments honour the comment_style config option."""
+        grammar = """
+VERB: "like"
+    | "flies"  // remark
+"""
+        formatted = format_text(
+            grammar,
+            cfg(lift_inline_comments=True, comment_style="#", align_colons="hanging"),
+        )
+        assert "# remark" in formatted
+        assert "// remark" not in formatted
+
+    def test_lift_inline_as_leading_dry_run_returns_early(self):
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        v = LarkFormatterVisitor(FormatterConfig(), CommentStash())
+        v.is_dry_run = True
+        v._lift_inline_comment_as_leading(42)
+        assert v.output == []
+
+    def test_lift_inline_as_leading_emits_when_found(self):
+        cs = CommentStash()
+        cs.comments.append(_make_comment("// lifted", 10))
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
+
+        v = LarkFormatterVisitor(FormatterConfig(), cs)
+        v._lift_inline_comment_as_leading(10)
+        assert "lifted" in "".join(v.output)
+
+
+# ---------------------------------------------------------------------------
+# align_trailing_comments integration
+# ---------------------------------------------------------------------------
+
+
+class TestAlignTrailingComments:
+    def test_align_trailing_comments_pads(self):
+        grammar = """
+VERB: "like" | "flies"  // a comment
+"""
+        config = FormatterConfig(
+            align_trailing_comments=True,
+            column_limit=80,
+            lift_inline_comments=False,
+        )
+        formatted = format_text(grammar, config)
+        assert "// a comment" in formatted
+
+    def test_hash_inline_comment_on_import(self):
+        grammar = """
+start: r
+r: "a"
+%import common.NUMBER  # number
+"""
+        formatted = format_text(
+            grammar, FormatterConfig(lift_inline_comments=False, comment_style="#")
+        )  # type: ignore[call-arg]
+        assert "number" in formatted
+
+    def test_hash_inline_comment_on_rule(self):
+        grammar = """
+NOUN: "flies"  # a noun
+"""
+        formatted = format_text(
+            grammar, FormatterConfig(lift_inline_comments=False, comment_style="#")
+        )  # type: ignore[call-arg]
+        assert "a noun" in formatted
+
+
+# ---------------------------------------------------------------------------
+# Trailing file comments
+# ---------------------------------------------------------------------------
+
+
+class TestTrailingComments:
+    def test_trailing_file_comments(self):
+        """Comments at end of file (after all rules) are emitted."""
+        grammar = """
+start: r
+r: "a"
+// trailing file comment
+"""
+        formatted = format_text(grammar, FormatterConfig())
+        assert "trailing file comment" in formatted
+
+    def test_remaining_comments_after_definitions(self):
+        grammar = """
+R: "x"
+// first trailing
+// second trailing
+"""
+        formatted = format_text(grammar, FormatterConfig())
+        assert "first trailing" in formatted
+        assert "second trailing" in formatted
+
+    def test_import_inline_comment_no_lift(self):
+        grammar = """
+start: r
+r: "a"
+%import common.NUMBER  // number token
+"""
+        formatted = format_text(grammar, FormatterConfig(lift_inline_comments=False))  # type: ignore[call-arg]
+        assert "number token" in formatted

@@ -1,0 +1,334 @@
+"""
+Tests for alignment.py — AlignmentManager and colon/label/token column logic.
+
+Covers:
+- AlignmentManager.calculate_colon_column (none, grouped, global)
+- AlignmentManager._node_name (Token, Tree, empty)
+- align_colons=trailing/hanging/none behaviour via format_text
+- align_labels, align_first_tokens
+- Grouped vs global alignments
+"""
+
+from lark import Tree, Token
+
+from lark_parser_formatter.api import format_text
+from lark_parser_formatter.config import FormatterConfig
+from lark_parser_formatter.alignment import AlignmentManager
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def cfg(**kw) -> FormatterConfig:
+    return FormatterConfig(**kw)  # type: ignore[arg-type]
+
+
+def _cfg_multi(**kw) -> FormatterConfig:
+    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults.update(kw)
+    return FormatterConfig(**defaults)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# AlignmentManager unit tests
+# ---------------------------------------------------------------------------
+
+
+class TestAlignmentManager:
+    def test_calculate_colon_column_none(self):
+        """align_colons='none' → column 0 regardless of names."""
+        mgr = AlignmentManager(cfg(align_colons="none"))
+        assert mgr.calculate_colon_column(["foo", "bar"]) == 0
+
+    def test_calculate_colon_column_empty_list(self):
+        """Empty name list → column 0."""
+        mgr = AlignmentManager()
+        assert mgr.calculate_colon_column([]) == 0
+
+    def test_calculate_colon_column_hanging(self):
+        """align_colons='hanging' computes a column like trailing (for alignment manager)."""
+        mgr = AlignmentManager(cfg(align_colons="hanging"))
+        result = mgr.calculate_colon_column(["foo", "longname"])
+        # The manager calculates a numeric result; just verify it's a non-negative int
+        assert isinstance(result, int) and result >= 0
+
+    def test_calculate_colon_column_trailing(self):
+        """align_colons='trailing' → column = len(longest name) + 1."""
+        mgr = AlignmentManager(cfg(align_colons="trailing"))
+        col = mgr.calculate_colon_column(["foo", "longname"])
+        assert col == len("longname") + 1
+
+    def test_node_name_token_child(self):
+        """_node_name returns the value of the first Token child."""
+        tok = Token("RULE", "myrule")
+        rule_node = Tree("rule", [tok])
+        assert AlignmentManager._node_name(rule_node) == "myrule"
+
+    def test_node_name_tree_child_with_token(self):
+        """_node_name falls through to Tree-child branch and reads its Token."""
+        inner = Tree("rule_params", [Token("RULE", "myrule")])
+        rule_node = Tree("rule", [inner])
+        assert AlignmentManager._node_name(rule_node) == "myrule"
+
+    def test_node_name_empty_children(self):
+        """_node_name returns '' for a node with no children."""
+        empty = Tree("rule", [])
+        assert AlignmentManager._node_name(empty) == ""
+
+    def test_node_name_tree_child_no_token(self):
+        """_node_name returns '' when Tree child has no Token sub-child."""
+        inner = Tree("rule_params", [])
+        rule_node = Tree("rule", [inner])
+        assert AlignmentManager._node_name(rule_node) == ""
+
+
+# ---------------------------------------------------------------------------
+# Colon alignment integration tests
+# ---------------------------------------------------------------------------
+
+
+class TestColonAlignment:
+    def test_align_colons_hanging(self):
+        grammar = """
+foo: "a"
+long_rule: "b"
+"""
+        formatted = format_text(
+            grammar,
+            cfg(align_colons="hanging", allow_short_rules_on_a_single_line=False),
+        )
+        assert 'foo: "a"' in formatted
+        assert 'long_rule: "b"' in formatted
+
+    def test_align_colons_trailing(self):
+        grammar = """
+foo: "a"
+long_rule: "b"
+"""
+        formatted = format_text(grammar, cfg(align_colons="trailing")).splitlines()
+        assert any("foo       :" in line for line in formatted)
+        assert any("long_rule :" in line for line in formatted)
+
+    def test_align_colons_none_single_line(self):
+        """align_colons='none' on a single-line rule writes ' : '."""
+        formatted = format_text(
+            'SHORT: "x"\n',
+            cfg(align_colons="none", allow_short_rules_on_a_single_line=True),
+        )
+        assert " : " in formatted
+
+    def test_align_colons_none_multiline(self):
+        """align_colons='none' uses ' : ' separator in multi-line rules."""
+        grammar = """
+longname: "aa"
+        | "bb"
+"""
+        formatted = format_text(
+            grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False)
+        )
+        assert " : " in formatted
+
+
+# ---------------------------------------------------------------------------
+# Label alignment
+# ---------------------------------------------------------------------------
+
+
+class TestLabelAlignment:
+    def test_align_labels_hanging(self):
+        grammar = """
+rule: "a" -> a
+    | "bb" -> b
+    | "ccc" -> c
+"""
+        config = FormatterConfig(
+            align_labels=True,
+            align_colons="hanging",
+            indent_width=4,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        assert 'rule: "a"   -> a' in lines
+        assert '    | "bb"  -> b' in lines
+        assert '    | "ccc" -> c' in lines
+
+    def test_align_labels_trailing(self):
+        grammar = """
+rule1: "a" -> a
+rule2long: "b" -> b
+"""
+        config = FormatterConfig(
+            align_labels=True,
+            align_colons="trailing",
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        assert 'rule1     : "a" -> a' in lines
+        assert 'rule2long : "b" -> b' in lines
+
+    def test_alias_label_alignment(self):
+        grammar = """
+rule1: "a" -> label_a
+     | "bb" -> label_b
+"""
+        config = cfg(align_labels=True, allow_short_rules_on_a_single_line=False)
+        formatted = format_text(grammar, config)
+        assert "-> label_a" in formatted
+        assert "-> label_b" in formatted
+
+    def test_alias_no_alignment(self):
+        """align_labels=False uses plain ' -> ' separator."""
+        formatted = format_text('rr: "a" -> x\n', cfg(align_labels=False))
+        assert "-> x" in formatted
+
+
+# ---------------------------------------------------------------------------
+# First-token alignment
+# ---------------------------------------------------------------------------
+
+
+class TestFirstTokenAlignment:
+    def test_align_first_tokens_trailing(self):
+        grammar = """
+rule: "a"
+    | "bbbbbb"
+"""
+        config = FormatterConfig(
+            align_colons="trailing",
+            align_first_tokens=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        assert 'rule : "a"' in lines
+        assert '    |  "bbbbbb"' in lines
+
+    def test_align_first_tokens_hanging(self):
+        grammar = """
+rule: "a"
+    | "bbbbbb"
+"""
+        config = FormatterConfig(
+            align_colons="hanging",
+            align_first_tokens=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        assert 'rule: "a"' in lines
+        assert '    | "bbbbbb"' in lines
+
+    def test_align_first_tokens_long(self):
+        grammar = """
+short: "a"
+     | "b"
+very_long_rule: "c"
+              | "d"
+"""
+        config = FormatterConfig(
+            align_colons="trailing",
+            align_first_tokens=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        assert 'short          : "a"' in lines
+        assert '    |            "b"' in lines
+        assert 'very_long_rule : "c"' in lines
+        assert '    |            "d"' in lines
+
+    def test_align_first_tokens_pipe_padding(self):
+        """align_first_tokens=True causes padded pipe in multi-line rule."""
+        grammar = """
+longname: "aaaa"
+        | "bb"
+        | "ccc"
+"""
+        config = cfg(
+            align_first_tokens=True,
+            allow_short_rules_on_a_single_line=False,
+            align_colons="trailing",
+        )
+        formatted = format_text(grammar, config)
+        pipe_lines = [ln for ln in formatted.splitlines() if ln.strip().startswith("|")]
+        assert len(pipe_lines) >= 2
+
+
+# ---------------------------------------------------------------------------
+# Grouped vs global alignments
+# ---------------------------------------------------------------------------
+
+
+class TestGroupedAlignments:
+    def _colon_col(self, formatted: str, name: str) -> int:
+        for line in formatted.splitlines():
+            if line.startswith(name):
+                return line.index(":")
+        return -1
+
+    def test_grouped_colon_alignment_rules(self):
+        """Rules without blank line share colon column; different group for terminals."""
+        grammar = """
+section: "[" NAME "]"
+item: NAME "=" VALUE
+
+NAME: /\\w/+
+VALUE: /./+
+"""
+        config = _cfg_multi(grouped_alignments=True)
+        formatted = format_text(grammar, config)
+
+        assert self._colon_col(formatted, "section") == self._colon_col(
+            formatted, "item"
+        )
+        assert self._colon_col(formatted, "NAME") == self._colon_col(formatted, "VALUE")
+        assert self._colon_col(formatted, "section") != self._colon_col(
+            formatted, "NAME"
+        )
+
+    def test_grouped_colon_alignment_terminals(self):
+        grammar = """
+A: "a"
+BB: "bb"
+
+CCC: "ccc"
+DDDD: "dddd"
+"""
+        config = _cfg_multi(grouped_alignments=True)
+        formatted = format_text(grammar, config)
+
+        assert self._colon_col(formatted, "A") == self._colon_col(formatted, "BB")
+        assert self._colon_col(formatted, "CCC") == self._colon_col(formatted, "DDDD")
+        assert self._colon_col(formatted, "DDDD") > self._colon_col(formatted, "BB")
+
+    def test_global_alignment(self):
+        """grouped_alignments=False → single global colon column."""
+        grammar = """
+section: "[" NAME "]"
+item: NAME "=" VALUE
+
+NAME: /\\w/+
+VALUE_LONG: /./+
+"""
+        config = _cfg_multi(grouped_alignments=False)
+        formatted = format_text(grammar, config)
+        cols = {
+            self._colon_col(formatted, n)
+            for n in ("section", "item", "NAME", "VALUE_LONG")
+        }
+        assert len(cols) == 1
+
+    def test_build_group_colon_cols_global_alignment(self):
+        """AlignmentManager in non-grouped mode uses a single column."""
+        grammar = """
+section: "[" NAME "]"
+item: NAME "=" VALUE
+
+NAME: /\\w/+
+VALUE_LONG: /./+
+"""
+        formatted = format_text(grammar, cfg(grouped_alignments=False))
+        cols = {
+            self._colon_col(formatted, n)
+            for n in ("section", "item", "NAME", "VALUE_LONG")
+        }
+        assert len(cols) == 1
