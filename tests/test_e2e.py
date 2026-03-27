@@ -21,12 +21,12 @@ GRAMMARS_DIR = Path(__file__).parent / "grammars"
 
 
 def _lark_files():
-    return sorted(GRAMMARS_DIR.glob("*.lark"))
+    return sorted(GRAMMARS_DIR.glob("*.test.lark"))
 
 
 def _formatted_lark_files():
-    """Return only pre-formatted .lark files (filename contains 'formatted')."""
-    return sorted(f for f in GRAMMARS_DIR.glob("*.lark") if "formatted" in f.name)
+    """Return pre-formatted .lark grammar fixtures."""
+    return sorted(GRAMMARS_DIR.glob("*.test.formatted.lark"))
 
 
 # ---------------------------------------------------------------------------
