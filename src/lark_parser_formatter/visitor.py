@@ -445,15 +445,18 @@ class LarkFormatterVisitor(Interpreter):
                 self.is_root_rule_expansions = old_root
             self.current_indent = 0
 
-        # Trailing comment on the last alternative (end_line).
-        # For single-line rules end_line == line and the comment was already
-        # consumed by _lift_or_inline_comment(line) above.
-        # For multi-line rules we handle it here, after the last alternative.
-        if end_line and end_line != line:
-            if not getattr(self.config, "lift_inline_comments", True):
+        # Trailing comment on the END of the last alternative.
+        # When lift=False, always try to emit the inline comment at end_line.
+        # (For single-source-line rules end_line==line, but the comment was NOT
+        # consumed above so it must be rendered here.)
+        # When lift=True the comment was lifted before the last | by expansions(),
+        # and end_line != line check ensures we only attempt it for multiline rules.
+        if not getattr(self.config, "lift_inline_comments", True):
+            # Always try — get_inline_comment is a no-op if already consumed
+            if end_line:
                 self.handle_inline_comment(end_line)
-            else:
-                self._lift_or_inline_comment(end_line)
+        elif end_line and end_line != line:
+            self._lift_or_inline_comment(end_line)
         self.write("\n")
 
     # ------------------------------------------------------------------
@@ -495,12 +498,11 @@ class LarkFormatterVisitor(Interpreter):
                         else 0
                     )
 
-                    if not getattr(self.config, "lift_inline_comments", True):
-                        # In non-lift mode, emit the inline comment that trails
-                        # the *previous* alternative (if any).
-                        prev_line = getattr(child, "line", 0)
-                        if prev_line:
-                            self.handle_inline_comment(prev_line)
+                    # In non-lift mode, do NOT emit the inline comment here.
+                    # The inline comment for the rule's last alternative is
+                    # handled in _format_definition AFTER all expansions are
+                    # written, so that same-source-line rules (where all alts
+                    # share the same line number) get the comment at the end.
 
                     self.write("\n")
                     if alt_line:

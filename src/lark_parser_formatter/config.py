@@ -70,10 +70,11 @@ class FormatterConfig:
     """
 
     grouped_alignments: bool = True
-    """If `True`, colon alignment is calculated globally across all rules in
-    the file.
+    """If `True` (default), colon alignment is calculated independently for each
+    blank-line-separated group of rules.
 
-    When `False`, each rule is aligned independently.  Default is `True`.
+    When `False`, all rules in the entire file are treated as one alignment group
+    and colons are aligned to the same global column.  Default is `True`.
     """
 
     comment_style: CommentStyle = "//"

@@ -1,0 +1,307 @@
+# Lark Parser Formatter — Implementation Plan
+
+## Overview
+
+This document describes the internal architecture of the formatter and provides
+a detailed per-option implementation plan.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    InputText["Source .lark text"] --> Parser["Lark Parser\npropagete_positions=True"]
+    Parser -- "CST + CommentStash" --> Planner["DirectivePlanner\ndirectives.py"]
+    Planner -- "Ordered children list\nNone sentinels for blank lines" --> Visitor
+    Visitor["LarkFormatterVisitor\nvisitor.py"] -- "per-node colon cols" --> Alignment["AlignmentManager\nalignment.py"]
+    Alignment -- "colon_col map" --> Visitor
+    Visitor -- "raw output string" --> PostProcess["api.py post-processing\nblank line cap + strip trailing ws"]
+    PostProcess --> FormattedText["Formatted .lark text"]
+    Comments["CommentStash\ncomments.py"] -. "comments by line" .-> Visitor
+```
+
+---
+
+## Component Responsibilities
+
+### `api.py` — `format_text()`
+
+Entry point. Builds the parser, runs the visitor, then applies post-processing:
+
+- Caps blank lines at `max_empty_lines_to_keep`
+- Strips trailing whitespace
+- Ensures file ends with exactly one newline
+
+### `config.py` — `FormatterConfig`
+
+Pure dataclass of all 19 options with Python defaults.
+
+### `comments.py` — `CommentStash`
+
+Collects all comments from the lexer callback and maps them by source line number.
+
+- `process_comment(token)` — called at parse time for each `COMMENT` token
+- `get(line)` → list of comments on that line
+- `get_remaining()` → comments not yet emitted (appended at end of file)
+
+### `alignment.py` — `AlignmentManager`
+
+Computes colon column positions.
+
+- `calculate_colon_column(names)` → `int` (0 for `none` mode)
+- `build_group_colon_cols(children)` → `dict[id(node) → col]`
+  - Groups consecutive same-type (rule/token) nodes with no blank line
+  - Returns per-node column assignment
+
+### `directives.py` — `DirectivePlanner`
+
+Reorders top-level grammar children:
+
+- Sorts `%import` nodes alphabetically with relative paths first
+- Inserts `None` sentinels between path-groups
+- Gathers `%ignore` at the end (when `group_ignores=True`)
+- Optionally collapses same-path imports into `_SyntheticMultiImport`
+
+### `visitor.py` — `LarkFormatterVisitor`
+
+Core formatter. Methods for each grammar node type.
+
+Key entry points:
+
+- `format(tree)` — builds alignment map, runs planner, calls `_visit_ordered`
+- `_visit_ordered(children)` — iterates ordered children, handles blank lines
+- `_format_definition(tree)` — formats a `rule` or `token` node
+- `expansions(tree)` — formats the alternatives of a rule
+- `expansion(tree)` — formats a single alternative
+- `multi_import(tree)` / `__default__` for `import` — formats `%import`
+- `ignore(tree)` — formats `%ignore`
+
+---
+
+## Data Flow: Blank Lines Between Rules
+
+```mermaid
+sequenceDiagram
+    participant VO as _visit_ordered
+    participant FD as _format_definition
+    participant EN as _enforce_min_empty_lines
+
+    VO->>VO: compute source_gap = node_start - prev_end_line - 1
+    VO->>VO: gap = min(source_gap, max_empty_lines_to_keep)
+    VO->>VO: desired = max(min_empty_lines, gap)
+    VO->>VO: write newlines
+    VO->>VO: _skip_enforce = True
+    VO->>FD: visit(child)
+    FD->>EN: _enforce_min_empty_lines()
+    EN->>EN: returns early skip_enforce=True
+```
+
+**Key invariant:** `_visit_ordered` is the single owner of blank-line logic for
+rule/token nodes. `_format_definition` defers to it via `_skip_enforce`.
+
+---
+
+## Bug Analysis
+
+### Bug 1: `grouped_alignments` and `lift_inline_comments` from TOML Ignored
+
+**Root cause:**
+
+`cli.py` maintained a `valid_keys` allowlist of only 12 of the 19
+`FormatterConfig` fields. When loading from a TOML file, 7 keys were silently
+discarded:
+
+- `grouped_alignments`
+- `lift_inline_comments`
+- `column_limit`
+- `align_trailing_comments`
+- `group_imports`
+- `collapse_imports`
+- `group_ignores`
+
+**Fix:** All 19 keys are now included in `valid_keys`.
+
+### Bug 2: `lift_inline_comments=false` Consumed Comment on Wrong Pipe
+
+**Root cause:**
+
+When all alternatives of a rule appear on a single source line (e.g.
+`NOUN: "a" | "b" | "c" // comment`), the pipe `|` tokens share the same
+source line number as the trailing comment. The old code called
+`handle_inline_comment(prev_line)` on each pipe encountered, so the comment
+was consumed and emitted after the **first** alternative instead of the last.
+
+**Fix:**
+
+Removed the per-pipe `handle_inline_comment(prev_line)` call from
+`expansions()`. The trailing comment is now emitted exclusively in
+`_format_definition` AFTER all alternatives are written, removing the
+`end_line != line` guard so single-source-line rules always attempt to
+emit their trailing comment.
+
+---
+
+## Correct Behaviour for Reported Config
+
+```toml
+align_colons = "trailing"
+indent_width = 4
+allow_short_rules_on_a_single_line = false
+align_first_tokens = false
+grouped_alignments = true
+lift_inline_comments = false
+```
+
+Expected output for `fruitflies.test.lark`:
+
+```lark
+// Shows how Lark deals with ambiguity
+start : sentence
+
+sentence : noun verb noun   -> simple
+    | noun verb "like" noun -> comparative
+
+noun : adj? NOUN
+
+verb : VERB
+
+adj  : ADJ
+
+NOUN : "flies"
+    | "bananas"
+    | "fruit"  // sample comment at the end of line
+
+VERB : "like"
+    | "flies"  // sample comment at the end of line
+
+ADJ  : "fruit"
+
+%import common.WS  // another sample comment
+
+%ignore WS
+```
+
+**Key observations:**
+
+- `noun`, `verb`, `adj` get blank lines because `min_empty_lines` defaults to 1.
+  To remove blank lines between adjacent source rules, also set `min_empty_lines = 0`.
+- `grouped_alignments = true` controls only alignment scope, not spacing.
+- `lift_inline_comments = false` keeps all comments inline (not lifted).
+
+---
+
+## Per-Option Implementation Details
+
+### `align_colons`
+
+**Implemented in:** `alignment.py → calculate_colon_column()`, `visitor.py → _format_definition()`
+
+```mermaid
+flowchart LR
+    A[align_colons] -->|none| B["returns 0\nwrite 'name: '"]
+    A -->|trailing| C["returns max_name_len+1\nwrite 'name' + padding + ': '"]
+    A -->|hanging| D["single-line: write 'name: '\nmulti-line: write 'name: ' then indent"]
+```
+
+### `indent_width` / `use_tab` / `tab_width`
+
+**Implemented in:** `visitor.py → write_indent()`
+
+### `max_empty_lines_to_keep` / `min_empty_lines`
+
+**Implemented in:** `visitor.py → _visit_ordered()`, `api.py → format_text()`
+
+Two-layer system:
+
+1. `_visit_ordered` computes desired gaps and writes them
+1. `api.py` applies a post-processing regex cap at `max_empty_lines_to_keep`
+
+> Rule: `min_empty_lines ≤ max_empty_lines_to_keep` for consistent results.
+
+### `grouped_alignments`
+
+**Implemented in:** `alignment.py → build_group_colon_cols()`
+
+When `True`, consecutive same-type nodes with no source blank line form one
+group. When `False`, all nodes form one global group.
+
+> This option does **not** control blank lines between rules.
+
+### `column_limit`
+
+**Implemented in:** `visitor.py → _check_single_line()`
+
+Dry-run visitor measures formatted length. If it exceeds `(2/3) × column_limit`,
+`is_single_line = False`.
+
+### `comment_style`
+
+**Implemented in:** `visitor.py → _emit_comment_text()`
+
+All comment prefixes (`//` or `#`) are rewritten to match `config.comment_style`.
+
+### `align_labels`
+
+**Implemented in:** `visitor.py → _calculate_max_label_column()`, `expansions()`
+
+Dry-run measures `->` position across all alternatives. Max column stored in
+`self.current_label_col`. Each `expansion()` pads before `->` to that column.
+
+### `align_first_tokens`
+
+**Implemented in:** `visitor.py → expansions()`
+
+`self.target_first_token_col` is set to column of first token on opening line.
+Each `expansion()` pads `|` so subsequent token aligns to that column.
+
+### `allow_short_rules_on_a_single_line`
+
+**Implemented in:** `visitor.py → _format_definition()` via `_check_single_line()`
+
+### `single_line_overrules_hanging_colon`
+
+**Implemented in:** `visitor.py → _format_definition()`
+
+When `align_colons="hanging"` and this is `False`, `_check_single_line()` is
+skipped entirely.
+
+### `allow_short_blocks_on_a_single_line`
+
+**Implemented in:** `visitor.py → expansions()` for `(...)` sub-expressions
+
+### `align_trailing_comments`
+
+**Implemented in:** `visitor.py → handle_inline_comment()`
+
+### `lift_inline_comments`
+
+**Implemented in:** `visitor.py → _lift_or_inline_comment()`, called from:
+
+- `_format_definition()` — for the rule header line
+- `expansions()` — for each `| alternative` line
+- `multi_import()` / `__default__` import — for `%import` lines
+- `ignore()` — for `%ignore` lines
+
+When `False`, `handle_inline_comment(line)` is called after writing the line
+(keeps comment at end of line). When `True`, `_lift_or_inline_comment(line)` is
+called BEFORE writing (emits comment as a leading block comment).
+
+### `group_imports`
+
+**Implemented in:** `directives.py → DirectivePlanner._order_imports()`
+
+Imports sorted by `_import_sort_key()`. `_insert_group_separators()` inserts
+`None` sentinels between different path groups.
+
+### `collapse_imports`
+
+**Implemented in:** `directives.py → DirectivePlanner._collapse()`
+
+Same-path non-aliased imports merged into `_SyntheticMultiImport` nodes.
+
+### `group_ignores`
+
+**Implemented in:** `directives.py → DirectivePlanner.plan()`
+
+All `ignore` Tree nodes separated from `other_nodes` and appended at end.

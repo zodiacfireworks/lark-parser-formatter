@@ -226,3 +226,80 @@ class TestErrorHandling:
             _write(p, "this is not valid lark grammar !!!\n")
             result = runner.invoke(main, [str(p)])
         assert result.exit_code != 0 or "Error" in result.output
+
+
+# ---------------------------------------------------------------------------
+# Config option coverage (regression: 7 options were silently dropped)
+# ---------------------------------------------------------------------------
+
+
+class TestConfigKeysCoverage:
+    """Verify that all 19 FormatterConfig options are accepted from a TOML file.
+
+    Previously, cli.py only had 12 of 19 keys in its 'valid_keys' allowlist.
+    The missing keys (grouped_alignments, lift_inline_comments, column_limit,
+    align_trailing_comments, group_imports, collapse_imports, group_ignores)
+    were silently dropped, causing those options to be ignored.
+    """
+
+    def test_lift_inline_comments_false_from_toml(self):
+        """lift_inline_comments = false must keep comments inline."""
+        runner = CliRunner()
+        src = 'NOUN : "a" | "b" // inline\n'
+        with runner.isolated_filesystem():
+            p = Path("g.lark")
+            _write(p, src)
+            _write(
+                Path("lark.toml"),
+                'lift_inline_comments = false\nalign_colons = "none"\n',
+            )
+            result = runner.invoke(main, ["--config", "lark.toml", str(p)])
+        assert result.exit_code == 0
+        # Comment should still be inline, NOT lifted above the rule
+        out = result.output
+        assert "// inline" in out
+        assert out.index("// inline") > out.index("NOUN")
+
+    def test_column_limit_from_toml(self):
+        """column_limit must be passed through from TOML config."""
+        runner = CliRunner()
+        src = 'rule: "a" | "b"\n'
+        with runner.isolated_filesystem():
+            p = Path("g.lark")
+            _write(p, src)
+            _write(Path("lark.toml"), "column_limit = 5\n")
+            result = runner.invoke(main, ["--config", "lark.toml", str(p)])
+        assert result.exit_code == 0
+        # With column_limit=5, the rule must expand since it can't fit
+        assert '| "b"' in result.output
+
+    def test_all_19_keys_accepted_without_error(self):
+        """A TOML file with all 19 keys must not cause an unexpected keyword error."""
+        toml_content = """\
+align_colons = "trailing"
+indent_width = 4
+use_tab = false
+tab_width = 4
+max_empty_lines_to_keep = 1
+min_empty_lines = 1
+column_limit = 100
+grouped_alignments = true
+comment_style = "//"
+align_labels = true
+align_first_tokens = false
+allow_short_rules_on_a_single_line = true
+single_line_overrules_hanging_colon = true
+allow_short_blocks_on_a_single_line = true
+align_trailing_comments = false
+lift_inline_comments = true
+group_imports = true
+collapse_imports = false
+group_ignores = true
+"""
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            p = Path("g.lark")
+            _write(p, SIMPLE_GRAMMAR)
+            _write(Path("lark.toml"), toml_content)
+            result = runner.invoke(main, ["--config", "lark.toml", str(p)])
+        assert result.exit_code == 0

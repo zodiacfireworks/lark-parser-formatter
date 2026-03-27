@@ -17,3 +17,5 @@ _*
 *.formatted.lark
 coverage.*
 node_modules/
+src/lark_parser_formatter.bak/
+tests.bak/
