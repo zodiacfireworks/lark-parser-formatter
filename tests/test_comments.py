@@ -200,8 +200,12 @@ VERB: "like"
             grammar, cfg(lift_inline_comments=True, align_colons="hanging")
         )
         idx_comment = formatted.index("// last alternative comment")
+        idx_pipe = formatted.index('| "flies"')
+        # Comment is lifted to appear before the | alternative, not before VERB
+        assert idx_comment < idx_pipe
+        # Comment is inside the rule body (after VERB)
         idx_verb = formatted.index("VERB")
-        assert idx_comment < idx_verb
+        assert idx_comment > idx_verb
 
     def test_no_lift_inline_comments(self):
         """When lift_inline_comments=False, comments stay at end of line."""

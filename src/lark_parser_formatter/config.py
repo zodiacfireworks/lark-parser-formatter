@@ -35,7 +35,7 @@ class FormatterConfig:
     """
 
     use_tab: bool = False
-    """If `True`, use hard tab characters (`\\t`) for indentation instead
+    """If `True`, use hard tab characters (`\t`) for indentation instead
     of spaces.
 
     The effective tab size is controlled by `tab_width`.  Default is

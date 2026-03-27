@@ -341,11 +341,13 @@ class LarkFormatterVisitor(Interpreter):
 
         end_line = getattr(tree.meta, "end_line", 0)
 
-        # --- Comment lifting: if the whole rule has a trailing comment and
+        # --- Comment lifting: if the rule's name line has a trailing comment and
         #     lift_inline_comments is on, emit it BEFORE the rule name.
+        #     Only lift from the *first* line (rule name line), not from end_line,
+        #     because end_line may point to a comment on an inner alternative which
+        #     must be lifted just before that alternative by expansions().
         if line:
-            # Lifted comments are emitted first, then leading block comments
-            self._lift_or_inline_comment(end_line)
+            self._lift_or_inline_comment(line)
             self.handle_comments(line)
 
         self.write(name)
@@ -395,9 +397,9 @@ class LarkFormatterVisitor(Interpreter):
                 self.write(" : ")
 
             self.write(single_line_content)
-            # When lifting, we already emitted the comment above; skip inline
-            if not getattr(self.config, "lift_inline_comments", True):
-                self.handle_inline_comment(end_line)
+            # For single-line rules always emit the trailing comment inline
+            # (lift mode only applies to multi-line alternatives).
+            self.handle_inline_comment(end_line)
             self.write("\n")
             return
 
@@ -432,10 +434,15 @@ class LarkFormatterVisitor(Interpreter):
                 self.is_root_rule_expansions = old_root
             self.current_indent = 0
 
-        # Trailing comment: already lifted above so we only emit inline
-        # when lift mode is off
-        if not getattr(self.config, "lift_inline_comments", True):
-            self.handle_inline_comment(end_line)
+        # Trailing comment on the last alternative (end_line).
+        # For single-line rules end_line == line and the comment was already
+        # consumed by _lift_or_inline_comment(line) above.
+        # For multi-line rules we handle it here, after the last alternative.
+        if end_line and end_line != line:
+            if not getattr(self.config, "lift_inline_comments", True):
+                self.handle_inline_comment(end_line)
+            else:
+                self._lift_or_inline_comment(end_line)
         self.write("\n")
 
     # ------------------------------------------------------------------
@@ -456,25 +463,43 @@ class LarkFormatterVisitor(Interpreter):
         old_root = getattr(self, "is_root_rule_expansions", False)
         self.is_root_rule_expansions = False
 
-        for child in tree.children:
+        children = tree.children
+        for i, child in enumerate(children):
             if isinstance(child, Token) and child.value.strip() == "|":
                 if self.force_single_line:
                     self.write(" | ")
                 else:
-                    line_to_extract = getattr(child, "line", 0)
+                    # The pipe token's .line is the line of the *preceding* content,
+                    # not the line where the | appears.  Find the end_line of the
+                    # NEXT expansion child to know which source line this alternative
+                    # (and its inline comment) is on.
+                    next_exp = None
+                    for j in range(i + 1, len(children)):
+                        if isinstance(children[j], Tree):
+                            next_exp = children[j]
+                            break
+                    alt_line = (
+                        getattr(getattr(next_exp, "meta", None), "end_line", 0)
+                        if next_exp is not None
+                        else 0
+                    )
 
                     if not getattr(self.config, "lift_inline_comments", True):
-                        if line_to_extract:
-                            self.handle_inline_comment(line_to_extract - 1)
+                        # In non-lift mode, emit the inline comment that trails
+                        # the *previous* alternative (if any).
+                        prev_line = getattr(child, "line", 0)
+                        if prev_line:
+                            self.handle_inline_comment(prev_line)
 
                     self.write("\n")
-                    if line_to_extract:
-                        self.handle_comments(line_to_extract)
+                    if alt_line:
+                        self.handle_comments(alt_line)
 
-                    # Lift the trailing comment on the upcoming pipe's line
+                    # Lift the inline comment from the upcoming alternative's line
+                    # so it appears as an indented leading comment before the | .
                     if getattr(self.config, "lift_inline_comments", True):
-                        if line_to_extract:
-                            self._lift_inline_comment_as_leading(line_to_extract - 1)
+                        if alt_line:
+                            self._lift_inline_comment_as_leading(alt_line)
 
                     self.write_indent()
                     if getattr(self.config, "align_first_tokens", False):

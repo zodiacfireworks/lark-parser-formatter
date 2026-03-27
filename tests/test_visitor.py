@@ -113,7 +113,8 @@ VERB: "like"
         )
         formatted = format_text(grammar, config)
         assert '// end rule comment\nNOUN: "flies"' in formatted
-        assert '// end expansion comment\nVERB: "like"' in formatted
+        # Comment on the alternative line is lifted before that alternative
+        assert '// end expansion comment\n    | "flies"' in formatted
         assert "%import common.WS  // directive comment" in formatted
 
     def test_comment_python_style(self):
@@ -130,7 +131,8 @@ VERB: "like"
         )
         formatted = format_text(grammar, config)
         assert '# end rule comment\nNOUN: "flies"' in formatted
-        assert '# end expansion comment\nVERB: "like"' in formatted
+        # Comment on the alternative line is lifted before that alternative
+        assert '# end expansion comment\n    | "flies"' in formatted
 
 
 # ---------------------------------------------------------------------------
