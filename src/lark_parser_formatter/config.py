@@ -62,14 +62,14 @@ class FormatterConfig:
     If the source has fewer blank lines, extras are inserted.  Default is `1`.
     """
 
-    column_limit: int = 100
+    column_limit: int = 80
     """Soft column limit used when deciding whether a rule can stay on one line.
 
     Rules whose formatted content would exceed `(2/3) * column_limit`
-    characters are expanded to multiple lines.  Default is `100`.
+    characters are expanded to multiple lines.  Default is `80`.
     """
 
-    grouped_alignments: bool = True
+    grouped_alignments: bool = False
     """If `True` (default), colon alignment is calculated independently for each
     blank-line-separated group of rules.
 
@@ -105,7 +105,7 @@ class FormatterConfig:
     `False`.
     """
 
-    allow_short_rules_on_a_single_line: bool = True
+    allow_short_rules_on_a_single_line: bool = False
     """If `True`, simple rules that fit within the column limit are collapsed
     to a single line (e.g. `rule : "A" | "B"`).
 
@@ -113,7 +113,7 @@ class FormatterConfig:
     Default is `True`.
     """
 
-    single_line_overrules_hanging_colon: bool = True
+    single_line_overrules_hanging_colon: bool = False
     """If `True`, a rule that fits on a single line will be kept on one line
     even when `align_colons` is set to `"hanging"`.
 
@@ -121,14 +121,14 @@ class FormatterConfig:
     Default is `True`.
     """
 
-    allow_short_blocks_on_a_single_line: bool = True
+    allow_short_blocks_on_a_single_line: bool = False
     """If `True`, inline grouping blocks `( ... )` that fit within the column
     limit are collapsed to a single line.
 
     Set to `False` to always expand grouped alternatives.  Default is `True`.
     """
 
-    align_trailing_comments: bool = False
+    align_trailing_comments: bool = True
     """If `True`, trailing inline comments are padded so that they start at the
     same column across consecutive lines (similar to `align_trailing_comments`
     in clang-format).
@@ -163,7 +163,7 @@ class FormatterConfig:
     A blank line is inserted between each path group.  Default is `True`.
     """
 
-    collapse_imports: bool = False
+    collapse_imports: bool = True
     """If `True`, multiple `%import` directives sharing the same path are merged
     into a single multi-import statement::
 
