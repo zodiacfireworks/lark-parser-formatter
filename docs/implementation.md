@@ -11,14 +11,14 @@ a detailed per-option implementation plan.
 
 ```mermaid
 flowchart TD
-    InputText["Source .lark text"] --> Parser["Lark Parser\npropagete_positions=True"]
-    Parser -- "CST + CommentStash" --> Planner["DirectivePlanner\ndirectives.py"]
-    Planner -- "Ordered children list\nNone sentinels for blank lines" --> Visitor
-    Visitor["LarkFormatterVisitor\nvisitor.py"] -- "per-node colon cols" --> Alignment["AlignmentManager\nalignment.py"]
+    InputText["Source .lark text"] --> Parser["Lark Parser<br/>propagete_positions=True"]
+    Parser -- "CST + CommentStash" --> Planner["DirectivePlanner<br/>directives.py"]
+    Planner -- "Ordered children list<br/>None sentinels for blank lines" --> Visitor
+    Visitor["LarkFormatterVisitor<br/>visitor.py"] -- "per-node colon cols" --> Alignment["AlignmentManager<br/>alignment.py"]
     Alignment -- "colon_col map" --> Visitor
-    Visitor -- "raw output string" --> PostProcess["api.py post-processing\nblank line cap + strip trailing ws"]
+    Visitor -- "raw output string" --> PostProcess["api.py post-processing<br/>blank line cap + strip trailing ws"]
     PostProcess --> FormattedText["Formatted .lark text"]
-    Comments["CommentStash\ncomments.py"] -. "comments by line" .-> Visitor
+    Comments["CommentStash<br/>comments.py"] -. "comments by line" .-> Visitor
 ```
 
 ---
@@ -199,9 +199,9 @@ ADJ  : "fruit"
 
 ```mermaid
 flowchart LR
-    A[align_colons] -->|none| B["returns 0\nwrite 'name: '"]
-    A -->|trailing| C["returns max_name_len+1\nwrite 'name' + padding + ': '"]
-    A -->|hanging| D["single-line: write 'name: '\nmulti-line: write 'name: ' then indent"]
+    A[align_colons] -->|none| B["returns 0<br/>write 'name: '"]
+    A -->|trailing| C["returns max_name_len+1<br/>write 'name' + padding + ': '"]
+    A -->|hanging| D["single-line: write 'name: '<br/>multi-line: write 'name: ' then indent"]
 ```
 
 ### `indent_width` / `use_tab` / `tab_width`

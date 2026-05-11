@@ -1,6 +1,7 @@
 # Lark Parser Formatter — Configuration Reference
 
-> All options correspond to fields in `FormatterConfig` (dataclass in `config.py`).
+> All options correspond to fields in `FormatterConfig` (dataclass in
+> `src/lark_parser_formatter/config.py`).
 > They can be set in a TOML config file (`--config path/to/config.toml`).
 
 ---
@@ -9,24 +10,24 @@
 
 | Option | Default | Type |
 |--------|---------|------|
-| [align_colons](#align_colons) | `"trailing"` | `"none" \| "trailing" \| "hanging"` |
 | [indent_width](#indent_width) | `4` | `int` |
 | [use_tab](#use_tab) | `false` | `bool` |
 | [tab_width](#tab_width) | `4` | `int` |
+| [align_colons](#align_colons) | `"trailing"` | `"none" \| "trailing" \| "hanging"` |
 | [max_empty_lines_to_keep](#max_empty_lines_to_keep) | `1` | `int` |
 | [min_empty_lines](#min_empty_lines) | `1` | `int` |
-| [column_limit](#column_limit) | `100` | `int` |
+| [column_limit](#column_limit) | `80` | `int` |
 | [grouped_alignments](#grouped_alignments) | `true` | `bool` |
 | [comment_style](#comment_style) | `"//"` | `"//" \| "#"` |
 | [align_labels](#align_labels) | `true` | `bool` |
 | [align_first_tokens](#align_first_tokens) | `false` | `bool` |
-| [allow_short_rules_on_a_single_line](#allow_short_rules_on_a_single_line) | `true` | `bool` |
-| [single_line_overrules_hanging_colon](#single_line_overrules_hanging_colon) | `true` | `bool` |
-| [allow_short_blocks_on_a_single_line](#allow_short_blocks_on_a_single_line) | `true` | `bool` |
-| [align_trailing_comments](#align_trailing_comments) | `false` | `bool` |
+| [allow_short_rules_on_a_single_line](#allow_short_rules_on_a_single_line) | `false` | `bool` |
+| [single_line_overrules_hanging_colon](#single_line_overrules_hanging_colon) | `false` | `bool` |
+| [allow_short_blocks_on_a_single_line](#allow_short_blocks_on_a_single_line) | `false` | `bool` |
+| [align_trailing_comments](#align_trailing_comments) | `true` | `bool` |
 | [lift_inline_comments](#lift_inline_comments) | `true` | `bool` |
 | [group_imports](#group_imports) | `true` | `bool` |
-| [collapse_imports](#collapse_imports) | `false` | `bool` |
+| [collapse_imports](#collapse_imports) | `true` | `bool` |
 | [group_ignores](#group_ignores) | `true` | `bool` |
 
 ---
@@ -76,13 +77,13 @@ sentence: noun verb noun -> simple
     | noun verb "like" noun -> comparative
 
 // Output (hanging)
-sentence: noun verb noun          -> simple
+sentence: noun verb noun -> simple
     | noun verb "like" noun -> comparative
 ```
 
-> **Note:** When `allow_short_rules_on_a_single_line=true` and a rule fits on one
-> line, hanging mode still collapses it to a single line (colon right after name)
-> unless `single_line_overrules_hanging_colon=false`.
+> **Note:** When `allow_short_rules_on_a_single_line=true` and a rule fits on
+> one line, hanging mode still collapses it to a single line (colon right after
+> name) unless `single_line_overrules_hanging_colon=false`.
 
 ---
 
@@ -187,7 +188,7 @@ rule2 : "b"
 Minimum number of blank lines guaranteed between top-level rule definitions.
 Extra lines are inserted if the source has fewer.
 
-**Default:** `1`
+**Default:** `0`
 
 > When `min_empty_lines = 0`, consecutive rules may appear with no blank line
 > between them if the source had them adjacent.
